@@ -136,6 +136,7 @@ public final class Memory {
         if (pos == null) {
             return;
         }
+        writeStashNote(pos, hint);
         String dim = dimension == null ? "" : dimension;
         Data d = get();
         for (Stash stash : d.stashes) {
@@ -163,9 +164,20 @@ public final class Memory {
         save();
     }
 
+    /** 同时往玩法记忆文件夹里落一条：一条一个文件，方便人看和 AI 检索。 */
+    private static void writeStashNote(BlockPos pos, String hint) {
+        try {
+            var mc = net.minecraft.client.MinecraftClient.getInstance();
+            String key = "chest_" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
+            String title = "箱子 (" + pos.getX() + " " + pos.getY() + " " + pos.getZ() + ")";
+            MemoryStore.append(worldStore(mc), "stashes", key, title, hint == null ? "" : hint);
+        } catch (Throwable ignored) {
+            // 记忆文件写失败不影响游戏
+        }
+    }
+
     /** 记忆里有没有哪个箱子提过这种物品（给"去箱子拿"提供依据）。 */
-    public static synchronized boolean hasStashWith(String itemId) {
-        if (itemId == null) {
+    public static synchronized boolean hasStashWith(String itemId) {        if (itemId == null) {
             return false;
         }
         for (Stash stash : get().stashes) {
@@ -205,6 +217,95 @@ public final class Memory {
         if (name != null && !name.isBlank() && !name.equals(d.lastOwner)) {
             d.lastOwner = name;
             dirty = true;
+        }
+    }
+
+    // ------------------------------------------------------- 玩法记忆文件夹
+
+    /** 玩法记忆根目录：{@code config/bigfatfish-memory/}。 */
+    public static Path storeRoot() {
+        return FabricLoader.getInstance().getConfigDir().resolve("bigfatfish-memory");
+    }
+
+    /**
+     * 当前"世界"的 key：单人=存档目录名，多人=服务器地址。
+     * 记忆按世界分文件夹，换存档不会串味。
+     */
+    public static String worldKey(net.minecraft.client.MinecraftClient mc) {
+        try {
+            if (mc == null) {
+                return "unknown";
+            }
+            var server = mc.getCurrentServerEntry();
+            if (server != null && server.address != null && !server.address.isBlank()) {
+                return server.address;
+            }
+            // 单人：用"出生点坐标"当世界指纹（拿不到存档名，出生点对一个存档是稳定且唯一的）
+            if (mc.world != null) {
+                var spawn = mc.world.getSpawnPoint().getPos();
+                return "sp_" + spawn.getX() + "_" + spawn.getY() + "_" + spawn.getZ();
+            }
+            return "singleplayer";
+        } catch (Throwable ignored) {
+            return "unknown";
+        }
+    }
+
+    public static Path worldStore(net.minecraft.client.MinecraftClient mc) {
+        return MemoryStore.worldDir(storeRoot(), worldKey(mc));
+    }
+
+    /** 写一条玩法笔记（kind 归一化，key 为空则用标题生成文件名）。 */
+    public static String remember(net.minecraft.client.MinecraftClient mc, String kind, String key,
+                                  String title, String body) {
+        return MemoryStore.append(worldStore(mc), kind, key, title, body);
+    }
+
+    /** 查记忆：参数像类别就给最近几条，否则按关键词搜。 */
+    public static String recall(net.minecraft.client.MinecraftClient mc, String arg, int limit) {
+        Path dir = worldStore(mc);
+        String text = arg == null ? "" : arg.strip();
+        List<MemoryStore.Hit> hits = MemoryStore.search(dir, text, Math.max(1, limit));
+        if (hits.isEmpty()) {
+            return MemoryStore.count(dir) == 0
+                    ? "这个存档还没有玩法笔记（可以说 .xd remember stashes|箱子在哪|铁锭在出生点东边）"
+                    : "没找到和「" + text + "」相关的记忆";
+        }
+        StringBuilder sb = new StringBuilder("玩法记忆：");
+        for (MemoryStore.Hit hit : hits) {
+            sb.append("\n- ").append(hit);
+        }
+        return sb.toString();
+    }
+
+    /** 快照里的一行：条数 + 最近两条标题（不读正文，省 token）。 */
+    public static String storeSummary(net.minecraft.client.MinecraftClient mc) {
+        try {
+            Path world = worldStore(mc);
+            int mine = MemoryStore.count(world);
+            int shared = MemoryStore.count(MemoryStore.worldDir(storeRoot(), MemoryStore.SHARED));
+            if (mine == 0 && shared == 0) {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append("本世界 ").append(mine).append(" 条");
+            if (shared > 0) {
+                sb.append(" / 共享 ").append(shared).append(" 条");
+            }
+            List<String> tail = MemoryStore.indexTail(world, 2);
+            List<String> titles = new ArrayList<>();
+            for (String line : tail) {
+                String title = MemoryStore.titleOf(line);
+                if (!title.isBlank()) {
+                    titles.add(title);
+                }
+            }
+            if (!titles.isEmpty()) {
+                sb.append("（最近：").append(String.join("；", titles)).append("）");
+            }
+            return sb.toString();
+        } catch (Throwable ignored) {
+            return "";
         }
     }
 

@@ -1,0 +1,24 @@
+{
+  "name": "armor-upgrade",
+  "description": "背包里同时有皮革/铁/钻石甲时，最终四件都穿钻石，换下来的回到背包",
+  "setup": [
+    "/gamemode survival",
+    "/clear",
+    "/difficulty peaceful",
+    "/give @s leather_helmet",
+    "/give @s iron_helmet",
+    "/give @s diamond_helmet",
+    "/give @s leather_chestplate",
+    "/give @s iron_chestplate",
+    "/give @s diamond_chestplate",
+    "/give @s leather_leggings",
+    "/give @s iron_leggings",
+    "/give @s diamond_leggings",
+    "/give @s leather_boots",
+    "/give @s iron_boots",
+    "/give @s diamond_boots"
+  ],
+  "goal": { "equipped": ["diamond_helmet", "diamond_chestplate", "diamond_leggings", "diamond_boots"] },
+  "expect": ["ARMOR:head", "ARMOR:chest", "ARMOR:legs", "ARMOR:feet"],
+  "allowPartial": false
+}

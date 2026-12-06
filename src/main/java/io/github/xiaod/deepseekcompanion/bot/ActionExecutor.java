@@ -129,6 +129,7 @@ public final class ActionExecutor {
             case PORTAL -> PortalController.start(mc, intent.arg());
             case PLACE -> PlacementController.place(mc, intent.arg());
             case ACQUIRE -> AcquireTask.start(mc, intent.arg(), 1);
+            case REMEMBER -> rememberNote(mc, intent.arg());
             case FIGHT -> BotActions.attackNearest(mc, 16);
             default -> false;
         });
@@ -153,8 +154,29 @@ public final class ActionExecutor {
             case DROPS -> Perception.drops(mc);
             case PLAYERS -> Perception.players(mc);
             case EVENTS -> EventLog.recent(10);
+            case RECALL -> Memory.recall(mc, arg, 5);
             default -> "";
         };
+    }
+
+    /** 记住一条玩法笔记：{@code 类型|标题|正文}，只给这两三个字段，文件名由代码生成。 */
+    private static boolean rememberNote(MinecraftClient mc, String arg) {
+        String text = arg == null ? "" : arg.strip();
+        if (text.isBlank()) {
+            BotBrain.say("要记什么？写成 类型|标题|正文，比如 stashes|铁箱子|-135 33 39 存了铁锭");
+            return false;
+        }
+        String[] parts = text.split("\\|", 3);
+        String kind = parts.length >= 2 ? parts[0] : "notes";
+        String title = parts.length >= 2 ? parts[1] : parts[0];
+        String body = parts.length >= 3 ? parts[2] : "";
+        String rel = Memory.remember(mc, kind, "", title, body);
+        if (rel == null) {
+            DeepseekCompanionClient.LOGGER.warn("[XiaoD] remember failed: {}", text);
+            return false;
+        }
+        DeepseekCompanionClient.LOGGER.info("[XiaoD] remembered {} -> {}", title, rel);
+        return true;
     }
 
     private static String waypoints(MinecraftClient mc) {

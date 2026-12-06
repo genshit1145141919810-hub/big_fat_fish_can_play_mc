@@ -109,6 +109,10 @@ public final class LocalCommandHandler {
             case "see" -> see();
             case "events" -> events();
             case "chat" -> say("§7" + io.github.xiaod.deepseekcompanion.chat.ChatCoordinator.lastSeen());
+            case "shelter" -> shelter(arg);
+            case "remember" -> remember(arg);
+            case "recall" -> recall(arg);
+            case "memory" -> memory(arg);
             case "debug" -> debug(arg);
             default -> help();
         }
@@ -148,6 +152,10 @@ public final class LocalCommandHandler {
         say("§7.xd plan tree §f- 打印任务树（每步状态、失败原因）");
         say("§7.xd portal [nether|end] §f- 去走最近的下界门/末地门");
         say("§7.xd chat §f- 看最近一条聊天是怎么被解析的（服务器改了聊天格式先跑这个）");
+        say("§7.xd shelter [stop|status] §f- 挖三填一躲过今晚（天黑有怪时也会自己躲）");
+        say("§7.xd remember <类型|标题|正文> §f- 记一条玩法笔记（类型=notes/stashes/routes/lessons）");
+        say("§7.xd recall [关键词] §f- 查玩法笔记");
+        say("§7.xd memory [rebuild|where] §f- 记忆目录状态 / 重建索引 / 看路径");
         say("§7.xd debug on|off §f- 聊天调试日志 + 记住判定结果");
         say("§7.xd say <话> §f- 让它说话");
         say("§8聊天里喊「XiaoD 你好」也会回你");
@@ -734,6 +742,61 @@ public final class LocalCommandHandler {
 
     private static String onOff(boolean value) {
         return value ? "开" : "关";
+    }
+
+    private static void shelter(String arg) {
+        String a = arg == null ? "" : arg.strip().toLowerCase(Locale.ROOT);
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (a.equals("stop")) {
+            io.github.xiaod.deepseekcompanion.bot.NightShelter.cancel(mc);
+            say("§7避难停了");
+            return;
+        }
+        if (a.equals("status") || a.isEmpty()) {
+            String status = io.github.xiaod.deepseekcompanion.bot.NightShelter.status();
+            say("§7" + (status.isEmpty() ? "没在避难" : status));
+            return;
+        }
+        say(io.github.xiaod.deepseekcompanion.bot.NightShelter.forceStart(mc)
+                ? "§a开始挖三填一" : "§c现在挖不了（脚下不是实心方块 / 在家保护区 / 没方块堵口）");
+    }
+
+    private static void remember(String arg) {
+        String text = arg == null ? "" : arg.strip();
+        if (text.isBlank()) {
+            say("§7用法：.xd remember 类型|标题|正文（类型=notes/stashes/routes/lessons）");
+            return;
+        }
+        String[] parts = text.split("\\|", 3);
+        String kind = parts.length >= 2 ? parts[0] : "notes";
+        String title = parts.length >= 2 ? parts[1] : parts[0];
+        String body = parts.length >= 3 ? parts[2] : "";
+        String rel = io.github.xiaod.deepseekcompanion.bot.Memory.remember(
+                MinecraftClient.getInstance(), kind, "", title, body);
+        say(rel == null ? "§c记忆写失败了（看日志）" : "§a记住了：" + rel);
+    }
+
+    private static void recall(String arg) {
+        say("§7" + io.github.xiaod.deepseekcompanion.bot.Memory.recall(
+                MinecraftClient.getInstance(), arg == null ? "" : arg.strip(), 5));
+    }
+
+    private static void memory(String arg) {
+        String a = arg == null ? "" : arg.strip().toLowerCase(Locale.ROOT);
+        MinecraftClient mc = MinecraftClient.getInstance();
+        var dir = io.github.xiaod.deepseekcompanion.bot.Memory.worldStore(mc);
+        if (a.equals("rebuild")) {
+            int fixed = io.github.xiaod.deepseekcompanion.bot.MemoryStore.rebuild(dir);
+            say("§a索引重建完成：补了 " + fixed + " 条");
+            return;
+        }
+        if (a.equals("where") || a.equals("path")) {
+            say("§7" + dir.toAbsolutePath());
+            return;
+        }
+        String summary = io.github.xiaod.deepseekcompanion.bot.Memory.storeSummary(mc);
+        say(summary.isBlank() ? "§7这个存档还没有玩法笔记" : "§7玩法笔记：" + summary);
+        say("§8" + dir.toAbsolutePath());
     }
 
     private static void say(String message) {

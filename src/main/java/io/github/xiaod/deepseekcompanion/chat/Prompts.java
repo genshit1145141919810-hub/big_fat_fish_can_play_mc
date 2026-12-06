@@ -41,8 +41,11 @@ public final class Prompts {
                 + "或者 need_plan 交给人来拆步骤。\n");
         sb.append("11. 状态里显示「正在做」时说明手上还有活：这时只回答、别塞新的长动作，"
                 + "除非玩家明确让你停下或改做别的。\n");
+        sb.append("12. 记东西用 remember（arg=类型|标题|正文，类型=notes/stashes/routes/lessons）："
+                + "箱子在哪、哪条路有矿、哪条路白跑过都值得记；查旧事用 recall（arg=关键词或类型）。"
+                + "只记下次还会用到的结论，别记流水账。\n");
         if (autonomous) {
-            sb.append("12. 现在没人跟你说话，你自己判断当下该做什么，别重复上一件事。\n");
+            sb.append("13. 现在没人跟你说话，你自己判断当下该做什么，别重复上一件事。\n");
         }
         return sb.toString();
     }

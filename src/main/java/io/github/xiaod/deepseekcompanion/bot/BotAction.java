@@ -32,6 +32,7 @@ public enum BotAction {
     PORTAL("portal", "走进传送门跨维度（留空=最近的门，或填 nether/end）", Kind.PHYSICAL, ArgKind.STRING),
     PLACE("place", "把手上的方块放到脚边（工作台之类，arg=方块 ID）", Kind.PHYSICAL, ArgKind.ITEM),
     ACQUIRE("acquire", "弄到某种东西（会自己挖/烧/合/从箱子取/打猎，arg=物品 ID）", Kind.PHYSICAL, ArgKind.ITEM),
+    REMEMBER("remember", "记住一条玩法笔记（arg=类型|标题|正文，类型=notes/stashes/routes/lessons）", Kind.PHYSICAL, ArgKind.NOTE),
     IDLE("idle", "什么也不做", Kind.PHYSICAL, ArgKind.NONE),
 
     RECIPE("recipe", "查某个物品怎么合出来", Kind.QUERY, ArgKind.ITEM),
@@ -50,14 +51,15 @@ public enum BotAction {
     PATH("path", "看自己当前任务/计划状态，判断是不是卡住了", Kind.QUERY, ArgKind.NONE),
     DROPS("drops", "看脚边掉落的物品（挖了没捡会误判材料）", Kind.QUERY, ArgKind.NONE),
     PLAYERS("players", "看看附近有哪些玩家、拿着什么", Kind.QUERY, ArgKind.NONE),
-    EVENTS("events", "看看刚才发生了什么（受伤/死亡/换维度/任务成败）", Kind.QUERY, ArgKind.NONE);
+    EVENTS("events", "看看刚才发生了什么（受伤/死亡/换维度/任务成败）", Kind.QUERY, ArgKind.NONE),
+    RECALL("recall", "查玩法记忆（arg=关键词或 notes/stashes/routes/lessons，留空=最近几条）", Kind.QUERY, ArgKind.NOTE);
 
     public enum Kind {
         PHYSICAL, QUERY
     }
 
     public enum ArgKind {
-        NONE, BLOCKS, POS, ITEM, ITEMS, ENTITY, STRING
+        NONE, BLOCKS, POS, ITEM, ITEMS, ENTITY, STRING, NOTE
     }
 
     private final String id;
@@ -136,6 +138,7 @@ public enum BotAction {
             case ITEMS -> sb.append("（arg=物品 ID 列表，逗号分隔；留空=不用的那些）");
             case ENTITY -> sb.append("（arg=生物类型，如 cow；留空=随便找一只）");
             case STRING -> sb.append("（arg=自由文本）");
+            case NOTE -> sb.append("（arg=类型|标题|正文，或查询关键词）");
             default -> {
             }
         }

@@ -1,0 +1,8 @@
+{
+  "name": "smelt-iron",
+  "description": "直接给粗铁和燃料，验证熔炉放置 + 按件数等待 + 成品入包",
+  "setup": ["/gamemode survival", "/clear", "/difficulty peaceful", "/give @s raw_iron 5", "/give @s coal 8"],
+  "goal": { "item": "iron_ingot", "count": 3 },
+  "expect": ["CRAFT:furnace", "PLACE:furnace", "SMELT:iron_ingot"],
+  "allowPartial": true
+}

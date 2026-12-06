@@ -26,6 +26,7 @@ public final class BotActions {
      */
     public static void stopAll(MinecraftClient mc) {
         PlanRunner.stop("玩家喊停");
+        NightShelter.cancel(mc);
         MiningController.cancel(mc);
         ContainerController.cancel(mc);
         StorageController.cancel(mc);

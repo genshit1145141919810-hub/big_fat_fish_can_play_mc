@@ -1,0 +1,8 @@
+{
+  "name": "wood-pickaxe-from-nothing",
+  "description": "清空背包，从零做出木镐：砍够原木 → 木板 → 工作台 → 木镐",
+  "setup": ["/gamemode survival", "/clear", "/difficulty peaceful", "/time set day"],
+  "goal": { "item": "wooden_pickaxe", "count": 1 },
+  "expect": ["MINE", "CRAFT:oak_planks", "CRAFT:crafting_table", "PLACE:crafting_table", "CRAFT:wooden_pickaxe"],
+  "allowPartial": false
+}

@@ -192,7 +192,26 @@ public final class ActionValidator {
                     ? validateName(argRaw)
                     : validateString(argRaw);
             case NONE -> "";
+            case NOTE -> validateText(argRaw);
         };
+    }
+
+    /**
+     * 玩法记忆的自由文本：允许中文和标点，只去掉控制字符、压成一行。
+     * 写进文件的内容由 MemoryStore 再做单行化/长度裁剪，这里只管"不能是命令"。
+     */
+    public static String validateText(String arg) throws FormatException {
+        if (arg == null || arg.isBlank()) {
+            throw new FormatException("这条动作需要一个参数");
+        }
+        String text = arg.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]+", " ").strip();
+        if (text.startsWith("/") || text.startsWith("#")) {
+            throw new FormatException("参数不能是命令");
+        }
+        if (text.length() > 400) {
+            text = text.substring(0, 400);
+        }
+        return text;
     }
 
     private static String normalize(String raw) {

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.0-alpha.1 — night shelter, gameplay memory, regression tasks (1.21.11)
+
+> 这一版的三套东西都是"代码写完 + 离线验证过"，**还没在游戏里实测**（这轮按约定不开 MC）。
+> 第一次进游戏请先跑 `.xd shelter status`、`.xd memory where`、`.xd recall` 确认接口正常。
+
+### Added
+- **夜晚避难（挖三填一）**：入夜、手头没活、露天、附近有敌对生物或血量偏低时，垂直往下挖
+  3 格，落到 1×1 竖井里，把头顶那格用随身方块堵上，天亮拆封口、跳 + 垫脚石爬出来。
+  任何一步超时都会兜底逃出、绝不把机器人卡在洞里；`.xd shelter [stop|status]` 可手动控制
+  （`status`/留空看状态，`stop` 停止，其它参数=立刻开始）。配置项 `nightShelter`（默认开）。
+- **玩法记忆文件夹**：`config/bigfatfish-memory/` 下按"一条记忆一个文件 + INDEX.md 索引"存：
+  `stashes/`（箱子按坐标命名）、`routes/`、`lessons/`、`notes/`，另有 `shared/` 跨存档通用。
+  写入方式：存箱子时自动记、以及模型的新动作 `remember`（`类型|标题|正文`）；读取是
+  `recall`（关键词/类型）——快照里只放"条数 + 最近两条标题"，省 token。索引可在启动/命令时
+  重建（`.xd memory rebuild`），路径见 `.xd memory where`；单个文件 60 行、索引 500 行、
+  每个世界 300 个文件的硬上限，超出按最旧淘汰。
+- **任务回归用例**（离线）：`tools/tasks/*.json` 描述"初始背包 + 目标 + 期望步骤"，
+  `node tools/check-tasks.cjs` 校验格式（动作白名单、物品 ID、命令形式），
+  目前覆盖 木镐 / 铁镐全链 / 烧铁 / 换甲 四条。
+- **玩法记忆离线冒烟**：`tools/memory-smoke.ps1` 用 JDK 直接跑 `MemoryStore` 的
+  写/索引/搜索/重建/覆盖/路径穿越防护，不用启动游戏。
+
+### Fixed
+- 记忆目录的 world key 原来按"存档名"取（拿不到那个 API），改成服务器地址 / 出生点坐标指纹；
+  中文标题/slug 现在保留 Unicode（之前全被压成 `_`，文件互相覆盖）。
+
 ## 0.5.0-alpha.2 — bug sweep after alpha.1 (1.21.11)
 
 - **Baritone is a hard dependency**: `fabric.mod.json` moved `baritone` from `suggests` to

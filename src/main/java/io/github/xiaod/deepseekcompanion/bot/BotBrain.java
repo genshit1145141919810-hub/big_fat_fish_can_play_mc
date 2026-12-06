@@ -458,6 +458,13 @@ public final class BotBrain {
             return;
         }
         BotActions.tick(mc);
+        // 天黑避难（挖三填一）优先：进洞/封口/过夜期间不让别的控制器抢手
+        NightShelter.tick(mc, CompanionConfig.get());
+        if (NightShelter.isActive()) {
+            EventLog.watchHealth(mc);
+            Memory.flushIfDirty();
+            return;
+        }
         HomeZone.tick(mc);
         PortalController.tick(mc);
         DimensionWatch.tick(mc);

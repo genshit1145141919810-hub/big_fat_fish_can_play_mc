@@ -1,0 +1,17 @@
+{
+  "name": "iron-pickaxe-from-nothing",
+  "description": "最完整的一条链：木镐 → 石镐 → 铁矿 → 熔炉 → 烧铁 → 铁镐（干净世界 + /clear）",
+  "setup": ["/gamemode survival", "/clear", "/difficulty peaceful", "/time set day", "/gamerule doDaylightCycle false"],
+  "goal": { "item": "iron_pickaxe", "count": 1 },
+  "expect": [
+    "CRAFT:wooden_pickaxe",
+    "CRAFT:stone_pickaxe",
+    "MINE:raw_iron",
+    "CRAFT:furnace",
+    "PLACE:furnace",
+    "SMELT:iron_ingot",
+    "CRAFT:stick",
+    "CRAFT:iron_pickaxe"
+  ],
+  "allowPartial": false
+}

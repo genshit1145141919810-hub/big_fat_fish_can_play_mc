@@ -1,0 +1,23 @@
+# memory-smoke.ps1 - 离线跑一遍玩法记忆（MemoryStore）的读写/索引/搜索/重建。
+# 不启动 Minecraft：只编译主类，再用 JDK 跑 tools/memory-smoke/MemSmoke.java。
+#
+#   powershell -File tools\memory-smoke.ps1
+#
+# 需要 JAVA_HOME（或 PATH 里有 java），以及先跑过一次 `gradle build`（要 build/classes/java/main）。
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$classes = Join-Path $root 'build\classes\java\main'
+if (-not (Test-Path $classes)) {
+    Write-Host "missing $classes - run: `$env:JAVA_HOME=...; gradle build" -ForegroundColor Yellow
+    exit 1
+}
+$java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { (Get-Command java -ErrorAction SilentlyContinue).Source }
+$javac = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\javac.exe' } else { (Get-Command javac -ErrorAction SilentlyContinue).Source }
+if (-not $java -or -not $javac) { Write-Host 'java/javac not found (set JAVA_HOME)' -ForegroundColor Yellow; exit 1 }
+
+$out = Join-Path $env:TEMP 'bfmem-smoke-classes'
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+& $javac -encoding UTF-8 -cp $classes -d $out (Join-Path $PSScriptRoot 'memory-smoke\MemSmoke.java')
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& $java '-Dfile.encoding=UTF-8' -cp "$classes;$out" MemSmoke
+exit $LASTEXITCODE

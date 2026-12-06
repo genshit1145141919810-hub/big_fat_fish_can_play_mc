@@ -83,6 +83,10 @@ public final class GameSnapshot {
             sb.append(" | 服务器协议 ").append(ViaBridge.describe(protocol));
         }
         sb.append(" | 记忆 ").append(Memory.summary());
+        String notes = Memory.storeSummary(mc);
+        if (!notes.isBlank()) {
+            sb.append(" | 玩法笔记 ").append(notes);
+        }
         String recentEvents = EventLog.summary();
         if (!recentEvents.isBlank()) {
             sb.append(" | 刚刚：").append(recentEvents);

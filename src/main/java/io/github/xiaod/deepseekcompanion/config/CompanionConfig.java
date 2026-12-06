@@ -87,6 +87,8 @@ public final class CompanionConfig {
     public boolean fairPlay = false;
     /** Keep the best armour equipped (armour + toughness + protection score). */
     public boolean autoArmor = true;
+    /** 天黑而且附近有怪时，挖三填一（垂直挖 3 格、堵住头顶）躲过一晚。 */
+    public boolean nightShelter = true;
     /** Disengage and eat at or below this health; 0 disables the retreat. */
     public float retreatHealth = 8.0f;
     public boolean enableProactiveChat = true;
