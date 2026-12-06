@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — bug sweep after 0.5.0-alpha.1
+## 0.5.0-alpha.2 — bug sweep after alpha.1 (1.21.11)
 
 - **Baritone is a hard dependency**: `fabric.mod.json` moved `baritone` from `suggests` to
   `depends`, so the loader reports a missing Baritone instead of the bot silently losing pathing.
