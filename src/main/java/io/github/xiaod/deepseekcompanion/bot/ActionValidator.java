@@ -174,6 +174,72 @@ public final class ActionValidator {
     }
 
     /**
+     * 合成的参数：{@code 物品} 或 {@code 物品 x数量}（x16 / 16 都行，数量是"要几个成品"）。
+     * 规范化成 {@code 物品 x16}。
+     */
+    public static String validateCraftArg(String arg) throws FormatException {
+        if (arg == null || arg.isBlank()) {
+            throw new FormatException("需要物品 ID，例如 torch 或 torch x16");
+        }
+        String text = arg.strip();
+        String itemPart = text;
+        String countPart = "";
+        String[] parts = text.split("\\s+");
+        if (parts.length >= 2) {
+            itemPart = parts[0];
+            String last = parts[parts.length - 1].toLowerCase(Locale.ROOT);
+            if (last.startsWith("x")) {
+                last = last.substring(1);
+            }
+            countPart = last;
+        }
+        String item = validateItem(itemPart);
+        if (countPart.isEmpty()) {
+            return item;
+        }
+        int count;
+        try {
+            count = Integer.parseInt(countPart);
+        } catch (NumberFormatException e) {
+            throw new FormatException("数量不是整数: " + countPart);
+        }
+        if (count < 1 || count > 256) {
+            throw new FormatException("数量要在 1~256 之间");
+        }
+        return item + " x" + count;
+    }
+
+    /** 把一个物品 ID 从合成参数里拆出来（"torch x16" → "torch"）。 */
+    public static String craftItemId(String arg) {
+        if (arg == null) {
+            return "";
+        }
+        String text = arg.strip();
+        int space = text.indexOf(' ');
+        return space < 0 ? text : text.substring(0, space);
+    }
+
+    /** 合成参数里的数量（"torch x16" → 16；纯物品名 → 1）。 */
+    public static int craftCount(String arg) {
+        if (arg == null) {
+            return 1;
+        }
+        String[] parts = arg.strip().split("\\s+");
+        if (parts.length < 2) {
+            return 1;
+        }
+        String last = parts[parts.length - 1].toLowerCase(Locale.ROOT);
+        if (last.startsWith("x")) {
+            last = last.substring(1);
+        }
+        try {
+            return Math.max(1, Math.min(256, Integer.parseInt(last)));
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    /**
      * 按动作声明的参数类型统一校验。单步决策（Intent）和计划器（Plan）共用这一份，
      * 所以"计划里塞了不存在的方块/物品"同样在校验层就被挡掉。
      */
@@ -184,7 +250,7 @@ public final class ActionValidator {
         return switch (action.argKind()) {
             case BLOCKS -> validateBlocks(argRaw);
             case POS -> validatePosition(argRaw);
-            case ITEM -> validateItem(argRaw);
+            case ITEM -> action == BotAction.CRAFT ? validateCraftArg(argRaw) : validateItem(argRaw);
             case ITEMS -> validateItems(argRaw);
             case ENTITY -> validateEntity(argRaw);
             case STRING -> action == BotAction.SCHEMATIC || action == BotAction.STRUCTURES

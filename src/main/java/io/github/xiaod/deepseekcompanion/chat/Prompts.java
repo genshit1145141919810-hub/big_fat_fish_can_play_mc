@@ -22,7 +22,8 @@ public final class Prompts {
         sb.append("2. 格式：{\"say\":\"对玩家说的话\",\"act\":\"动作\",\"arg\":\"参数\"}\n");
         sb.append("3. say 用中文口语，像队友说话，不超过 40 字；不行动时 act 填 idle。\n");
         sb.append("4. arg 按动作填，不用的留空字符串：mine/scan/use=方块 ID；"
-                + "goto=三个整数坐标（如 100 64 -200）；craft/give/hold/place/acquire/brew/recipe/uses=物品 ID；"
+                + "goto=三个整数坐标（如 100 64 -200）；craft=物品 ID 或「物品 x 数量」（成品个数，如 torch x16）；"
+                + "give/hold/place/acquire/brew/recipe/uses=物品 ID；"
                 + "cook/store/take=物品 ID 或逗号分隔的列表；hunt=生物类型；station/enchant/portal=字符串；其余留空。\n");
         sb.append("5. 永远不要输出以 # 或 / 开头的内容，永远不要自己拼命令。\n");
         sb.append("6. 家在游戏状态里给了坐标，家周围那块正方形是保护区：区内只能交互（开箱子、用工作台/熔炉/床等），"

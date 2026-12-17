@@ -276,6 +276,17 @@ public final class BotBrain {
             return;
         }
         CompanionConfig cfg = CompanionConfig.get();
+        // 技能库：同样的目标上次已经跑通过，直接照做，省一次模型调用
+        if (cfg.reuseSkills) {
+            SkillBook.Skill skill = SkillBook.find(Memory.skillsFile(), goal);
+            if (skill != null && !skill.steps().isEmpty()) {
+                DeepseekCompanionClient.LOGGER.info("[XiaoD] skill reuse: {} ({} steps, used {}x)",
+                        goal, skill.steps().size(), skill.uses());
+                tell("这个我会，照上次成功的做法来");
+                PlanRunner.start(goal, new Plan("", skill.steps()));
+                return;
+            }
+        }
         if (!cfg.hasKey()) {
             tell("没配置密钥，规划做不了");
             return;

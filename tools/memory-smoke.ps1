@@ -17,7 +17,12 @@ if (-not $java -or -not $javac) { Write-Host 'java/javac not found (set JAVA_HOM
 
 $out = Join-Path $env:TEMP 'bfmem-smoke-classes'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-& $javac -encoding UTF-8 -cp $classes -d $out (Join-Path $PSScriptRoot 'memory-smoke\MemSmoke.java')
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-& $java '-Dfile.encoding=UTF-8' -cp "$classes;$out" MemSmoke
-exit $LASTEXITCODE
+foreach ($main in @('MemSmoke', 'SkillSmoke')) {
+    $src = Join-Path $PSScriptRoot "memory-smoke\$main.java"
+    & $javac -encoding UTF-8 -cp $classes -d $out $src
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Write-Host "== $main =="
+    & $java '-Dfile.encoding=UTF-8' -cp "$classes;$out" $main
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+exit 0

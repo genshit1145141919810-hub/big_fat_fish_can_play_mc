@@ -195,12 +195,26 @@ public final class PlanRunner {
         }
         epoch++; // 之后回来的模型回包一律作废，别让它自己续上
         finished = true;
+        Plan done = plan;
+        String doneGoal = goal;
         if (problem != null) {
             DeepseekCompanionClient.LOGGER.info("[XiaoD] plan failed: {}", problem);
             BotBrain.tell("这单我搞不定：" + problem);
+            // 失败：把这个目标的技能删掉（下次重新问模型），并把教训写进玩法记忆
+            if (doneGoal != null && !doneGoal.isBlank()) {
+                SkillBook.forget(Memory.skillsFile(), doneGoal);
+                Memory.noteLesson("plan " + doneGoal, "计划失败：" + doneGoal, problem);
+            }
         } else {
             DeepseekCompanionClient.LOGGER.info("[XiaoD] plan done: {}", goal);
             BotBrain.say("搞定：" + goal);
+            // 成功：把这套计划存成技能，下次同样的目标直接照做
+            if (done != null && doneGoal != null && !doneGoal.isBlank()) {
+                boolean saved = SkillBook.remember(Memory.skillsFile(), doneGoal, done.steps());
+                if (saved) {
+                    DeepseekCompanionClient.LOGGER.info("[XiaoD] skill learned: {} -> {}", doneGoal, done.steps());
+                }
+            }
         }
         plan = null;
         index = 0;

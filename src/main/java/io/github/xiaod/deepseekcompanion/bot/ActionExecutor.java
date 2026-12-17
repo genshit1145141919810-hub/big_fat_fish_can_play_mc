@@ -116,7 +116,7 @@ public final class ActionExecutor {
             case GIVE -> GiveController.start(mc, intent.arg());
             case HUNT -> CombatController.startHunt(mc, intent.arg());
             case COOK -> ContainerController.cook(mc, intent.arg());
-            case CRAFT -> ContainerController.craft(mc, intent.arg());
+            case CRAFT -> craftItems(mc, intent.arg());
             case STORE -> StorageController.store(mc, intent.arg());
             case TAKE -> StorageController.take(mc, intent.arg());
             case HOLD -> InteractController.hold(mc, intent.arg());
@@ -179,6 +179,18 @@ public final class ActionExecutor {
         return true;
     }
 
+    /** 合成：参数可以是 "torch" 或 "torch x16"（16 个成品），按配方产量换算成"合几份"。 */
+    private static boolean craftItems(MinecraftClient mc, String arg) {
+        String item = ActionValidator.craftItemId(arg);
+        int want = ActionValidator.craftCount(arg);
+        int perCraft = 1;
+        var recipes = io.github.xiaod.deepseekcompanion.integrations.CraftRecipes.find(item);
+        if (!recipes.isEmpty() && recipes.get(0).count() > 0) {
+            perCraft = recipes.get(0).count();
+        }
+        int crafts = Math.max(1, (want + perCraft - 1) / perCraft);
+        return ContainerController.craft(mc, item, crafts);
+    }
     private static String waypoints(MinecraftClient mc) {
         List<XaeroWaypoints.Point> points = XaeroWaypoints.list(mc);
         if (points.isEmpty()) {

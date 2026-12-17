@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0-alpha.2 — content upgrade: skills, lessons, batch crafting (1.21.11)
+
+> 这一批同样是"代码 + 离线冒烟通过"，**未在游戏里实测**（按约定不开 MC）。
+
+### Added
+- **技能库（学过的活下次直接干）**：多步计划成功跑完，就按目标把它存进
+  `config/bigfatfish-memory/shared/skills.txt`；下次同一目标直接照上次成功的步骤执行，
+  不再调模型（配置项 `reuseSkills`，默认开）；计划失败会忘掉对应技能并留下一条教训。
+  `.xd skills` 查看、`.xd skills forget <目标>` 清掉。
+- **自动教训**：计划失败、获取失败时自动往玩法记忆的 `lessons/` 写一条（标题 + 原因），
+  下次聊天时模型能 recall 到"哪条路白跑过"。
+- **批量合成**：`craft` 的参数支持「物品 x 数量」（成品个数，1~256），如 `torch x16` —— 按配方产量
+  自动换算成"合几份"，再交给合成状态机；`ActionValidator` 和提示词同步说明。
+- 离线冒烟扩展：`tools/memory-smoke.ps1` 现在跑 `MemSmoke` + `SkillSmoke`（技能库存取/命中/
+  叠加使用次数/删除/坏数据回退，合成参数解析）。
+
 ## 0.6.0-alpha.1 — night shelter, gameplay memory, regression tasks (1.21.11)
 
 > 这一版的三套东西都是"代码写完 + 离线验证过"，**还没在游戏里实测**（这轮按约定不开 MC）。

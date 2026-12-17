@@ -201,6 +201,7 @@ public final class Memory {
         failure.reason = reason == null ? "" : reason;
         failure.at = System.currentTimeMillis();
         d.failures.add(failure);
+        noteLesson("acquire " + (goal == null ? "" : goal), "获取失败：" + (goal == null ? "" : goal), reason);
         while (d.failures.size() > MAX_FAILURES) {
             d.failures.remove(0);
         }
@@ -221,6 +222,22 @@ public final class Memory {
     }
 
     // ------------------------------------------------------- 玩法记忆文件夹
+
+    /** 技能库文件：跨存档共享的成功计划缓存。 */
+    public static Path skillsFile() {
+        return storeRoot().resolve(MemoryStore.SHARED).resolve("skills.txt");
+    }
+
+    /** 把一条失败教训写进玩法记忆（lessons 目录，一条一个文件）。 */
+    public static void noteLesson(String key, String title, String body) {
+        try {
+            var mc = net.minecraft.client.MinecraftClient.getInstance();
+            MemoryStore.append(worldStore(mc), "lessons", key == null ? "" : key,
+                    title == null ? "教训" : title, body == null ? "" : body);
+        } catch (Throwable ignored) {
+            // 记忆文件写失败不影响游戏
+        }
+    }
 
     /** 玩法记忆根目录：{@code config/bigfatfish-memory/}。 */
     public static Path storeRoot() {

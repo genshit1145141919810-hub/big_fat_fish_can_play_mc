@@ -106,6 +106,8 @@ public final class CompanionConfig {
     // ---- agent 层（多步规划）----
     /** 单步做不到或单步失败时，才升级成多步计划。关掉就只剩单动作。 */
     public boolean planOnFailure = true;
+    /** 成功跑完的计划存进技能库，下次同样目标直接照做（不再调模型）。 */
+    public boolean reuseSkills = true;
     /** 一个计划最多几步（硬上限 20，见 Plan.HARD_MAX_STEPS）。 */
     public int planMaxSteps = 20;
     /** 计划里单步超时（秒），超了算这步失败、触发重规划。 */

@@ -113,6 +113,7 @@ public final class LocalCommandHandler {
             case "remember" -> remember(arg);
             case "recall" -> recall(arg);
             case "memory" -> memory(arg);
+            case "skills" -> skills(arg);
             case "debug" -> debug(arg);
             default -> help();
         }
@@ -156,6 +157,7 @@ public final class LocalCommandHandler {
         say("§7.xd remember <类型|标题|正文> §f- 记一条玩法笔记（类型=notes/stashes/routes/lessons）");
         say("§7.xd recall [关键词] §f- 查玩法笔记");
         say("§7.xd memory [rebuild|where] §f- 记忆目录状态 / 重建索引 / 看路径");
+        say("§7.xd skills [forget <目标>] §f- 看/清掉技能库（成功跑过的计划下次直接复用）");
         say("§7.xd debug on|off §f- 聊天调试日志 + 记住判定结果");
         say("§7.xd say <话> §f- 让它说话");
         say("§8聊天里喊「XiaoD 你好」也会回你");
@@ -779,6 +781,30 @@ public final class LocalCommandHandler {
     private static void recall(String arg) {
         say("§7" + io.github.xiaod.deepseekcompanion.bot.Memory.recall(
                 MinecraftClient.getInstance(), arg == null ? "" : arg.strip(), 5));
+    }
+
+    private static void skills(String arg) {
+        String text = arg == null ? "" : arg.strip();
+        var file = io.github.xiaod.deepseekcompanion.bot.Memory.skillsFile();
+        if (text.toLowerCase(Locale.ROOT).startsWith("forget")) {
+            String goal = text.length() > 6 ? text.substring(6).strip() : "";
+            if (goal.isEmpty()) {
+                say("§7用法：.xd skills forget <目标>");
+                return;
+            }
+            boolean gone = io.github.xiaod.deepseekcompanion.bot.SkillBook.forget(file, goal);
+            say(gone ? "§a已忘掉：" + goal : "§7技能库里没有「" + goal + "」");
+            return;
+        }
+        var skills = io.github.xiaod.deepseekcompanion.bot.SkillBook.all(file);
+        if (skills.isEmpty()) {
+            say("§7技能库还是空的（计划成功跑完一次就会自动记住）");
+            return;
+        }
+        say("§b技能库 " + skills.size() + " 条");
+        for (var skill : skills) {
+            say("§7- " + skill.describe() + "（用过 " + skill.uses() + " 次）");
+        }
     }
 
     private static void memory(String arg) {
