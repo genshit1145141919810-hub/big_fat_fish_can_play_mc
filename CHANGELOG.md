@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.6.0-alpha.3 — 代码审查修复（请求生命周期 / 完成判定 / 资源与记忆）
+
+> 基于 `docs/README-代码审查.md` 逐条核对后的修复；离线编译 + 冒烟通过，**未在 MC 内实测**。
+
+### 请求生命周期（P0/P1）
+- **统一请求代次**：所有模型回调（单步、规划、计划纠错、重规划、主动搭话、成就反应）都先核对代次；
+  停止/换任务/退出世界/换账号时请求立即作废（`PlanRunner.stop` 与 `BotBrain` 世界分支都会清），
+  迟到的回复不再执行动作。
+- **模型正忙时的玩家指令不再静默丢弃**：记下最新一句，当前回包处理完后接着处理（`drainQueued`）。
+- **去重**：玩家消息只作为当前 user 消息发送一次（`historyForRequest` 去掉 HISTORY 末尾重复的同一句）。
+- 计划用独立输出预算 `planMaxTokens`（默认 800）；客户端读取 `finish_reason`，被截断时把预算翻倍重试一次；
+  HTTP 错误先看状态码再解析响应体（非 JSON 错误页也能带真实状态码）；含 `{` 的坏 JSON 单步回复改走纠错，不再当聊天原样说出。
+
+### 完成判定（P0）
+- `PlanRunner` 每步做完后核对后置条件（`verifyStep`）：GOTO 必须真到达；CRAFT/COOK 以 `ContainerController.lastFail` 判失败；
+  STORE/TAKE 核对背包总量变化；PLACE 核对 `placedCount` 变化且方块确实是目标方块；不满足按失败重规划，
+  不再把控制器空闲当成功，也不会把没做成的计划写进技能库。
+- `PlacementController`：清障后会自动回来重放；交互被接受才记成功；`isBusy` 覆盖换手/清障/延迟放置；
+  新增 `lastFail` / `placedCount`；PLACE 步骤等它空闲。
+- `StorageController`：存箱/取物记录改为按操作前后背包**实际变化**；箱子满/点击没生效会报错且不写箱子记忆。
+- `AcquireTask` 最终出口按 `stageNeed` 校验数量，只拿到一部分时继续下一条路线并说明"只拿到 x/y 个"。
+- `GiveController`：没寻路且距离超过交付距离时不再原地把东西丢出去；`PortalController` 世界为空时记失败。
+
+### 资源 / 记忆 / 其他
+- `MemoryStore`：淘汰文件后真正把缩过的索引写回；索引标题里的竖线写成全角｜，解析按首尾分隔符取字段，标题含竖线也不串位。
+- `CraftTree`：重写为模拟库存递归（真实背包 + 已规划产物 − 已预留材料），共用原料不会在不同分支被重复计算；失败回滚。
+- `SkillBook`：技能记录世界 key + 维度前提，换世界/维度不复用；旧格式（无前提）继续兼容。
+- `worldKey` 替换/截断会丢信息时附加原串摘要，避免不同名称压到同一目录；家的保护新增 `homeWorld`，换存档后旧家保护区不生效。
+- `CraftRecipes` 失败后 30s 重试（不再永久空表）；`CompanionConfig` 解析失败先备份 `.bad-时间戳` 再写默认值。
+- `PlacedBlocks` 回收时没有寻路就不再刷新进度时间（超时放开，不再无限等）；Interact/Station 接近阶段加 20s 死线。
+- `Perception`：退出世界清空事件；scan 达上限时注明"只统计了一部分"；look 在实体与方块中取更近的命中。
+- `GameSnapshot`：只在真的在跑计划/采集时才拼"正在做"；背包摘要按物品汇总、列出副手、截断写明还有多少种。
+- `TestDriver`：`#wait[=毫秒]` 等计划/控制器空闲再发下一条；reset 恢复步间隔。
+- 离线冒烟：`MemSmoke` 加 320 条写入后的"索引 == 文件数、无失效行"检查；`SkillSmoke` 加世界/维度前提断言；
+  `memory-smoke.ps1` 把编译/临时目录放到 `build/` 下，执行示例改为 `-ExecutionPolicy Bypass`。
+
+### 留待游戏内验证
+- 任务跟踪 `expectingMovement` 仍是 60 秒时间窗口的启发式（未接入真实寻路状态）。
+- 以上全部未在 MC 内实测。
+
 ## 0.6.0-alpha.2 — content upgrade: skills, lessons, batch crafting (1.21.11)
 
 > 这一批同样是"代码 + 离线冒烟通过"，**未在游戏里实测**（按约定不开 MC）。

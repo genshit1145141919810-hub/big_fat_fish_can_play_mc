@@ -73,6 +73,8 @@ public final class StationController {
     private static int button;
     private static long until;
     private static long lastGoto;
+    /** 走到站点旁边这一步的期限：没寻路/走不到时别永远 busy 卡着。 */
+    private static long approachUntil;
 
     private record Click(int slot, int button, SlotActionType type) {
     }
@@ -140,12 +142,21 @@ public final class StationController {
                 double distance = Math.sqrt(p.squaredDistanceTo(
                         blockPos.getX() + 0.5, blockPos.getY() + 0.5, blockPos.getZ() + 0.5));
                 if (distance > 4.0) {
+                    if (approachUntil == 0L) {
+                        approachUntil = now + 20_000L;
+                    }
+                    if (now > approachUntil) {
+                        approachUntil = 0L;
+                        fail("走不到 " + blockPos + " 旁边的站点");
+                        return;
+                    }
                     if (now - lastGoto > 2500L && BaritoneBridge.available()) {
                         BaritoneBridge.gotoPos(blockPos.getX(), blockPos.getY() + 1, blockPos.getZ());
                         lastGoto = now;
                     }
                     return;
                 }
+                approachUntil = 0L;
                 if (BaritoneBridge.available()) {
                     BaritoneBridge.stop();
                 }
@@ -342,6 +353,7 @@ public final class StationController {
         BotBrain.say(why);
         active = false;
         QUEUE.clear();
+        approachUntil = 0L;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player != null && mc.currentScreen != null) {
             mc.player.closeHandledScreen();

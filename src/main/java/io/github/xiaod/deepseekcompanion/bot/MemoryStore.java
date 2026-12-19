@@ -73,8 +73,13 @@ public final class MemoryStore {
         }
         String safe = UNSAFE.matcher(text).replaceAll("_");
         safe = safe.replaceAll("_+", "_");
+        boolean lossy = !safe.equals(text); // 替换/折叠/截断过就可能撞名：加一段原串摘要区分
         if (safe.length() > 48) {
             safe = safe.substring(0, 48);
+            lossy = true;
+        }
+        if (lossy) {
+            safe = safe + "_" + Integer.toHexString(text.hashCode());
         }
         return safe.isBlank() ? "unknown" : safe;
     }
@@ -167,7 +172,9 @@ public final class MemoryStore {
         Path index = worldDir.resolve("INDEX.md");
         List<String> lines = readLines(index);
         String stamp = ZonedDateTime.now().format(STAMP);
-        String entry = "- " + kind + " | " + title + " | " + stamp + " | " + rel;
+        // 标题里不能有竖线：索引是按 " | " 分段的，标题带 | 会把字段切错位
+        String safeTitle = title == null ? "" : title.replace('|', '｜').strip();
+        String entry = "- " + kind + " | " + safeTitle + " | " + stamp + " | " + rel;
         boolean replaced = false;
         for (int i = 0; i < lines.size(); i++) {
             if (lines.get(i).endsWith("| " + rel)) {
@@ -237,19 +244,21 @@ public final class MemoryStore {
                     total += (int) files.filter(p -> p.getFileName().toString().endsWith(".md")).count();
                 }
             }
+            boolean changed = false;
             while (total > MAX_FILES && !lines.isEmpty()) {
                 String removed = lines.remove(0);
-                int at = removed.lastIndexOf("| ");
+                changed = true;                int at = removed.lastIndexOf(" | ");
                 if (at > 0) {
-                    String rel = removed.substring(at + 2).strip();
+                    String rel = removed.substring(at + 3).strip();
                     Files.deleteIfExists(worldDir.resolve(rel));
                 }
                 total--;
             }
-            if (total <= MAX_FILES) {
-                return;
+            // 删过文件就必须把缩过的索引写回去（以前这里 total<=MAX 时直接 return，
+            // 索引里还留着已删文件的行）
+            if (changed) {
+                Files.writeString(worldDir.resolve("INDEX.md"), String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
             }
-            Files.writeString(worldDir.resolve("INDEX.md"), String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
         } catch (Throwable ignored) {
             // 淘汰失败不影响主流程
         }
@@ -339,7 +348,7 @@ public final class MemoryStore {
         return hits;
     }
 
-    /** 从索引行里取标题段（{@code - kind | 标题 | 时间 | 路径}）。 */
+    /** 从索引行里取标题段（{@code - kind | 标题 | 时间 | 路径}）；按首尾分隔符取，标题里有竖线也不串位。 */
     public static String titleOf(String indexLine) {
         if (indexLine == null) {
             return "";
@@ -348,19 +357,31 @@ public final class MemoryStore {
         if (line.startsWith("- ")) {
             line = line.substring(2);
         }
-        String[] parts = line.split("\\|");
-        return parts.length >= 2 ? parts[1].strip() : "";
+        int first = line.indexOf(" | ");
+        int last = line.lastIndexOf(" | ");
+        if (first < 0 || last <= first) {
+            return "";
+        }
+        String rest = line.substring(first + 3, last); // 标题 | 时间
+        int mid = rest.lastIndexOf(" | ");
+        return (mid >= 0 ? rest.substring(0, mid) : rest).strip();
     }
 
     private static Hit parse(String indexLine, String needle) {
-        String line = indexLine.substring(2).strip();
-        String[] parts = line.split("\\|");
-        if (parts.length < 4) {
+        String line = indexLine.startsWith("- ") ? indexLine.substring(2).strip() : indexLine.strip();
+        int first = line.indexOf(" | ");
+        int last = line.lastIndexOf(" | ");
+        if (first < 0 || last <= first) {
             return null;
         }
-        String kind = parts[0].strip();
-        String title = parts[1].strip();
-        String rel = parts[3].strip();
+        String kind = line.substring(0, first).strip();
+        String rel = line.substring(last + 3).strip();
+        String rest = line.substring(first + 3, last); // 标题 | 时间
+        int mid = rest.lastIndexOf(" | ");
+        String title = (mid >= 0 ? rest.substring(0, mid) : rest).strip();
+        if (rel.isEmpty()) {
+            return null;
+        }
         if (!needle.isEmpty()
                 && !title.toLowerCase(Locale.ROOT).contains(needle)
                 && !rel.toLowerCase(Locale.ROOT).contains(needle)) {

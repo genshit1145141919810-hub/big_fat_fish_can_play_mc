@@ -30,6 +30,9 @@ public final class TestDriver {
     private static int index;
     private static long nextAt;
     private static long stepMs = 3000L;
+    /** #wait：等计划/控制器空闲再继续下一条。 */
+    private static boolean waitIdle;
+    private static long waitUntil;
 
     private TestDriver() {
     }
@@ -39,6 +42,9 @@ public final class TestDriver {
         lines = List.of();
         index = 0;
         nextAt = 0L;
+        stepMs = STEP_MS; // #step= 改过的间隔别带到下一轮测试
+        waitIdle = false;
+        waitUntil = 0L;
     }
 
     public static void tick(MinecraftClient mc) {
@@ -68,6 +74,34 @@ public final class TestDriver {
         }
         if (index >= lines.size()) {
             finish();
+            return;
+        }
+        // #wait[=超时毫秒]：等当前计划/控制器都空闲了再发下一条（测试里"发完命令 3 秒就下一条"
+        // 会把计划中途打断，结果只能靠运气）。等到上限还没闲就继续，不卡死。
+        if (waitIdle) {
+            if (now > waitUntil || (!PlanRunner.isPlanning() && !PlanRunner.anyBusy())) {
+                waitIdle = false;
+            } else {
+                nextAt = now + 500L;
+                return;
+            }
+        }
+        // 先把 #wait 指令本身消费掉（不占 nextAt 节奏）
+        if (lines.get(index).strip().startsWith("#wait")) {
+            String raw = lines.get(index++).strip();
+            long timeout = 120_000L;
+            int eq = raw.indexOf('=');
+            if (eq > 0) {
+                try {
+                    timeout = Math.max(1000L, Long.parseLong(raw.substring(eq + 1).trim()));
+                } catch (NumberFormatException ignored) {
+                    // 用默认超时
+                }
+            }
+            waitIdle = true;
+            waitUntil = now + timeout;
+            DeepseekCompanionClient.LOGGER.info("[XiaoD][test] wait for idle (timeout {}ms)", timeout);
+            nextAt = now + 500L;
             return;
         }
         String line = lines.get(index++).strip();

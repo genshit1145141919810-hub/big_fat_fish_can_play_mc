@@ -26,6 +26,13 @@ public final class BotBrain {
     private static final int MAX_RECENT_SAYS = 6;
 
     private static volatile boolean pending;
+    /**
+     * 请求代次：每发起一次模型请求 +1；停止、退出世界、换任务时再 +1。
+     * 回调先核对代次，过期回包直接丢弃——否则"点了停止之后迟到的回复还会执行动作"。
+     */
+    private static long requestGen;
+    /** 模型正忙时玩家又发来一句：只留最新一句，等这边收尾后接着处理（不再静默丢弃）。 */
+    private static String queuedLine;
     private static int correctionAttempts;
     private static int planCorrections;
     private static boolean escalated;
@@ -103,13 +110,21 @@ public final class BotBrain {
         onPlayerSpoke(owner == null || owner.isBlank() ? "主人" : owner, text);
     }
 
+    /** 停止/换任务/退出世界：在途的模型请求全部作废，迟到的回包不再执行。 */
+    public static void invalidateRequests() {
+        requestGen++;
+        pending = false;
+        queuedLine = null;
+        queuedPayload = null;
+    }
+
+    private static String queuedPayload;
+
     public static void onPlayerSpoke(String from, String text) {
         CompanionConfig cfg = CompanionConfig.get();
         lastPlayerAt = System.currentTimeMillis();
         String line = from == null || from.isBlank() ? text : from + "：" + text;
         lastPayload = text == null ? "" : text.strip();
-        HISTORY.add(new LlmClient.Msg("user", line));
-        trimHistory();
         queryDepth = 0;
         actionRetries = 0;
         escalated = false;
@@ -121,6 +136,7 @@ public final class BotBrain {
             if (quick.action() == BotAction.STOP || quick.action() == BotAction.COME
                     || quick.action() == BotAction.FOLLOW) {
                 PlanRunner.stop("玩家插入指令");
+                invalidateRequests();
                 tell("计划停了");
                 apply(quick, lastPayload);
                 return;
@@ -132,6 +148,15 @@ public final class BotBrain {
             apply(Intent.keyword(text), text);
             return;
         }
+        if (pending) {
+            // 模型还在想上一句：把这句记下来，等上一句收尾后接着处理，别丢
+            queuedLine = line;
+            queuedPayload = lastPayload;
+            tell("上一句我还没想完，你这句我记下了");
+            return;
+        }
+        HISTORY.add(new LlmClient.Msg("user", line));
+        trimHistory();
         ask(line, false, null);
     }
 
@@ -139,21 +164,69 @@ public final class BotBrain {
         if (pending) {
             return;
         }
+        final long gen = ++requestGen;
         pending = true;
         currentAutonomous = autonomous;
         MinecraftClient mc = MinecraftClient.getInstance();
         String system = Prompts.system(GameSnapshot.build(mc), autonomous);
-        List<LlmClient.Msg> history = LlmClient.trim(new ArrayList<>(HISTORY), MAX_HISTORY);
+        List<LlmClient.Msg> history = historyForRequest(userText);
         String user = correctionReason != null ? Prompts.correction(correctionReason) : userText;
+        final String original = userText;
         LlmClient.complete(system, history, user).whenComplete((reply, error) -> mc.execute(() -> {
-            pending = false;
-            if (error != null || reply == null || reply.isBlank()) {
-                DeepseekCompanionClient.LOGGER.warn("[XiaoD] model unavailable, keyword fallback");
-                apply(Intent.keyword(userText));
-                return;
+            if (gen != requestGen) {
+                return; // 这句已经过期（被停止/换任务/退出世界顶掉了）
             }
-            handleReply(reply, autonomous, userText);
+            pending = false;
+            try {
+                if (error != null || reply == null || reply.isBlank()) {
+                    DeepseekCompanionClient.LOGGER.warn("[XiaoD] model unavailable, keyword fallback");
+                    apply(Intent.keyword(original));
+                    return;
+                }
+                handleReply(reply, autonomous, original);
+            } finally {
+                drainQueued();
+            }
         }));
+    }
+
+    /**
+     * 只包含"当前这句之前"的历史：当前这句话由 complete() 单独作为最后一条 user 消息追加。
+     * 之前 onPlayerSpoke 先把玩家这句塞进 HISTORY，再当 userText 传一次，模型会连续收到两遍。
+     */
+    private static List<LlmClient.Msg> historyForRequest(String userText) {
+        List<LlmClient.Msg> list = new ArrayList<>(HISTORY);
+        if (!list.isEmpty()) {
+            LlmClient.Msg last = list.get(list.size() - 1);
+            if ("user".equals(last.role()) && last.content() != null && last.content().equals(userText)) {
+                list.remove(list.size() - 1);
+            }
+        }
+        return LlmClient.trim(list, MAX_HISTORY);
+    }
+
+    /** 上一句模型回包处理完了：如果忙的时候玩家又留了一句，现在接着处理。 */
+    private static void drainQueued() {
+        if (pending || queuedLine == null) {
+            return;
+        }
+        String line = queuedLine;
+        String payload = queuedPayload == null ? "" : queuedPayload;
+        queuedLine = null;
+        queuedPayload = null;
+        queryDepth = 0;
+        actionRetries = 0;
+        escalated = false;
+        planCorrections = 0;
+        lastPayload = payload;
+        CompanionConfig cfg = CompanionConfig.get();
+        if (!cfg.hasKey()) {
+            apply(Intent.keyword(payload), payload);
+            return;
+        }
+        HISTORY.add(new LlmClient.Msg("user", line));
+        trimHistory();
+        ask(line, false, null);
     }
 
     private static void handleReply(String reply, boolean autonomous, String original) {
@@ -278,7 +351,8 @@ public final class BotBrain {
         CompanionConfig cfg = CompanionConfig.get();
         // 技能库：同样的目标上次已经跑通过，直接照做，省一次模型调用
         if (cfg.reuseSkills) {
-            SkillBook.Skill skill = SkillBook.find(Memory.skillsFile(), goal);
+            SkillBook.Skill skill = SkillBook.find(Memory.skillsFile(), goal,
+                    Memory.currentWorldKey(), Memory.currentDimension());
             if (skill != null && !skill.steps().isEmpty()) {
                 DeepseekCompanionClient.LOGGER.info("[XiaoD] skill reuse: {} ({} steps, used {}x)",
                         goal, skill.steps().size(), skill.uses());
@@ -292,12 +366,17 @@ public final class BotBrain {
             return;
         }
         pending = true;
+        final long gen = ++requestGen;
         final int epoch = PlanRunner.epoch();
         MinecraftClient mc = MinecraftClient.getInstance();
         String system = Prompts.plan(GameSnapshot.build(mc), goal);
         String user = context == null || context.isBlank() ? "目标：" + goal : context;
-        LlmClient.complete(system, LlmClient.trim(new ArrayList<>(HISTORY), MAX_HISTORY), user)
+        LlmClient.complete(system, historyForRequest(user), user,
+                        Math.max(400, cfg.planMaxTokens))
                 .whenComplete((reply, error) -> mc.execute(() -> {
+                    if (gen != requestGen) {
+                        return; // 已经被停止/换任务/退出世界顶掉了
+                    }
                     pending = false;
                     if (epoch != PlanRunner.epoch()) {
                         return; // 这段对话已经被喊停了，别自己续上
@@ -335,10 +414,16 @@ public final class BotBrain {
             return;
         }
         pending = true;
+        final long gen = ++requestGen;
         MinecraftClient mc = MinecraftClient.getInstance();
         String system = Prompts.planCorrection(GameSnapshot.build(mc), goal, reason);
-        LlmClient.complete(system, LlmClient.trim(new ArrayList<>(HISTORY), MAX_HISTORY), "目标：" + goal)
+        String user = "目标：" + goal;
+        LlmClient.complete(system, historyForRequest(user), user,
+                        Math.max(400, CompanionConfig.get().planMaxTokens))
                 .whenComplete((reply, error) -> mc.execute(() -> {
+                    if (gen != requestGen) {
+                        return; // 过期回包：别在停止之后再续计划
+                    }
                     pending = false;
                     if (error != null || reply == null || reply.isBlank()) {
                         say("拆不开这活");
@@ -355,11 +440,17 @@ public final class BotBrain {
             return;
         }
         pending = true;
+        final long gen = ++requestGen;
+        final int epoch = PlanRunner.epoch();
         MinecraftClient mc = MinecraftClient.getInstance();
         String system = Prompts.planCorrection(GameSnapshot.build(mc), goal,
                 "执行到「" + reason + "」就卡住了，换一种做法");
-        LlmClient.complete(system, LlmClient.trim(new ArrayList<>(HISTORY), MAX_HISTORY), observation)
+        LlmClient.complete(system, historyForRequest(observation), observation,
+                        Math.max(400, CompanionConfig.get().planMaxTokens))
                 .whenComplete((reply, error) -> mc.execute(() -> {
+                    if (gen != requestGen || epoch != PlanRunner.epoch()) {
+                        return; // 计划已经被停掉/换掉：迟到的重规划不能改当前计划
+                    }
                     pending = false;
                     if (error != null || reply == null || reply.isBlank()) {
                         PlanRunner.onReplanFailed("模型没回话");
@@ -458,10 +549,12 @@ public final class BotBrain {
 
     private static void tickUnsafe(MinecraftClient mc) {
         if (mc.player == null || mc.world == null) {
-            DimensionWatch.reset(); EventLog.reset(); TestDriver.reset(); avoidanceApplied = false;
+            invalidateRequests(); // 退出世界/断线：在途的模型回包作废，别再执行到空气上
+            DimensionWatch.reset(); EventLog.reset(); TestDriver.reset(); Perception.reset(); avoidanceApplied = false;
             return;
         }
         if (!isActiveAccount(mc)) {
+            invalidateRequests();
             return;
         }
         if (mc.currentScreen instanceof net.minecraft.client.gui.screen.DeathScreen) {
@@ -571,12 +664,16 @@ public final class BotBrain {
             return;
         }
         pending = true;
+        final long gen = ++requestGen;
         MinecraftClient mc = MinecraftClient.getInstance();
         String system = Prompts.system(GameSnapshot.build(mc), true)
                 + "\n这次只是对成就做出反应：act 必须是 idle，不要执行动作。";
         String user = "主人刚达成了进度「" + title + "」，用一句队友式的口语反应一下，不超过 30 字。";
-        LlmClient.complete(system, LlmClient.trim(new ArrayList<>(HISTORY), MAX_HISTORY), user)
+        LlmClient.complete(system, historyForRequest(user), user)
                 .whenComplete((reply, error) -> mc.execute(() -> {
+                    if (gen != requestGen) {
+                        return; // 过期：停止/退出后不再插话
+                    }
                     pending = false;
                     if (error != null || reply == null || reply.isBlank()) {
                         say(canned);
@@ -642,11 +739,15 @@ public final class BotBrain {
             return;
         }
         pending = true;
+        final long gen = ++requestGen;
         String system = Prompts.system(GameSnapshot.build(mc), true)
                 + "\n这次你只是搭话：act 必须是 idle，不要执行任何动作。玩家叫 " + owner.getName().getString() + "。";
         String user = "主动跟玩家说一句话。不要重复这些你之前说过的：" + recentText();
-        LlmClient.complete(system, LlmClient.trim(new ArrayList<>(HISTORY), MAX_HISTORY), user)
+        LlmClient.complete(system, historyForRequest(user), user)
                 .whenComplete((reply, error) -> mc.execute(() -> {
+                    if (gen != requestGen) {
+                        return;
+                    }
                     pending = false;
                     if (error != null || reply == null || reply.isBlank()) {
                         String fallback = localLine(mc);

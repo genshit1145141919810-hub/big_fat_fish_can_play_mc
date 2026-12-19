@@ -36,11 +36,37 @@ public class MemSmoke {
         Files.deleteIfExists(world.resolve("INDEX.md"));
         System.out.println("rebuilt = " + MemoryStore.rebuild(world) + ", count now = " + MemoryStore.count(world));
 
-        // 大量写入不炸（淘汰逻辑）
-        for (int i = 0; i < 40; i++) {
+        // 大量写入不炸（淘汰逻辑）：超过 300 个文件后，索引里不能还留着已删掉的行
+        for (int i = 0; i < 320; i++) {
             MemoryStore.append(world, "notes", "n" + i, "第 " + i + " 条", "内容 " + i);
         }
         System.out.println("after bulk count = " + MemoryStore.count(world));
+        int lines = MemoryStore.indexTail(world, 1000).size();
+        int files = 0;
+        for (String kind : new String[]{"notes", "stashes", "routes", "lessons"}) {
+            java.nio.file.Path dir = world.resolve(kind);
+            if (java.nio.file.Files.isDirectory(dir)) {
+                try (var s = java.nio.file.Files.list(dir)) {
+                    files += (int) s.filter(p -> p.getFileName().toString().endsWith(".md")).count();
+                }
+            }
+        }
+        boolean missing = false;
+        for (String line : MemoryStore.indexTail(world, 1000)) {
+            int at = line.lastIndexOf(" | ");
+            if (at < 0) {
+                continue;
+            }
+            String rel = line.substring(at + 3).strip();
+            if (!java.nio.file.Files.exists(world.resolve(rel))) {
+                missing = true;
+                System.out.println("STALE INDEX LINE: " + line);
+            }
+        }
+        System.out.println("index lines = " + lines + ", files = " + files + ", stale = " + missing);
+        if (missing || lines != files) {
+            throw new IllegalStateException("index out of sync after eviction");
+        }
         System.out.println("SMOKE OK");
     }
 }

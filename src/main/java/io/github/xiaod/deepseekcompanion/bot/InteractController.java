@@ -48,6 +48,8 @@ public final class InteractController {
     private static long until;
     private static long lastGoto;
     private static long lastSeen;
+    /** 走到方块旁边这一步的期限：走不到就别永远 busy 卡住整条计划。 */
+    private static long approachUntil;
 
     private InteractController() {
     }
@@ -104,6 +106,7 @@ public final class InteractController {
         QUEUE.clear();
         mode = Mode.NONE;
         phase = Phase.FIND;
+        approachUntil = 0L;
         if (mc.player != null && mc.currentScreen != null) {
             mc.player.closeHandledScreen();
         }
@@ -137,12 +140,21 @@ public final class InteractController {
                 double distance = Math.sqrt(p.squaredDistanceTo(
                         blockPos.getX() + 0.5, blockPos.getY() + 0.5, blockPos.getZ() + 0.5));
                 if (distance > 4.0) {
+                    if (approachUntil == 0L) {
+                        approachUntil = now + 20_000L;
+                    }
+                    if (now > approachUntil) {
+                        approachUntil = 0L;
+                        fail("走不到 " + blockId + " 旁边（" + Math.round(distance) + " 格开外）");
+                        return;
+                    }
                     if (now - lastGoto > 2500L && BaritoneBridge.available()) {
                         BaritoneBridge.gotoPos(blockPos.getX(), blockPos.getY() + 1, blockPos.getZ());
                         lastGoto = now;
                     }
                     return;
                 }
+                approachUntil = 0L;
                 if (BaritoneBridge.available()) {
                     BaritoneBridge.stop();
                 }
@@ -332,6 +344,7 @@ public final class InteractController {
         BotBrain.say(why);
         QUEUE.clear();
         mode = Mode.NONE;
+        approachUntil = 0L;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player != null && mc.currentScreen != null) {
             mc.player.closeHandledScreen();

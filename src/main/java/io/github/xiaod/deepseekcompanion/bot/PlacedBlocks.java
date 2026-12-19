@@ -111,8 +111,10 @@ public final class PlacedBlocks {
             }
             if (BaritoneBridge.available()) {
                 BaritoneBridge.gotoPos(current.getX(), current.getY() + 1, current.getZ());
+                // 只有真的发了寻路才续命；没有寻路、走不过去时让 BLOCK_TIMEOUT_MS 超时放开，
+                // 否则这里每 tick 刷新时间戳 = 永远等不到、一直卡着
+                lastProgressAt = System.currentTimeMillis();
             }
-            lastProgressAt = System.currentTimeMillis();
             return;
         }
         Vec3d center = Vec3d.ofCenter(current);

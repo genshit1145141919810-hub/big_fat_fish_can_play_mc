@@ -29,6 +29,8 @@ public final class CompanionConfig {
     public String model = "deepseek-chat";
     public double temperature = 0.9;
     public int maxTokens = 200;
+    /** 多步计划/计划纠错的输出预算：2~20 步的 JSON 用 200 tokens 根本装不下。 */
+    public int planMaxTokens = 800;
     public int timeoutSeconds = 25;
 
     // ---- identity ----
@@ -126,6 +128,8 @@ public final class CompanionConfig {
     /** 小D 自己的床（出生点）就是家；睡一次床会自动记下来。 */
     public boolean homeSet = false;
     public String homeDimension = "";
+    /** 设家时所在世界的 key（换存档后旧家的保护区不生效）；旧配置为空 = 不校验（兼容）。 */
+    public String homeWorld = "";
     public int homeX;
     public int homeY;
     public int homeZ;
@@ -151,6 +155,7 @@ public final class CompanionConfig {
     public static synchronized void load() {
         path = FabricLoader.getInstance().getConfigDir().resolve("bigfatfish.json");
         CompanionConfig loaded = new CompanionConfig();
+        boolean corrupt = false;
         if (Files.exists(path)) {
             try {
                 CompanionConfig parsed = GSON.fromJson(Files.readString(path, StandardCharsets.UTF_8), CompanionConfig.class);
@@ -158,7 +163,18 @@ public final class CompanionConfig {
                     loaded = parsed;
                 }
             } catch (Exception e) {
+                corrupt = true;
                 DeepseekCompanionClient.LOGGER.error("[XiaoD] bad config, using defaults", e);
+            }
+        }
+        if (corrupt) {
+            // 手改坏的配置别直接盖掉：先留一份 .bad-时间戳 备份，用户还能把 key 捞回来
+            try {
+                Path backup = path.resolveSibling(path.getFileName() + ".bad-" + System.currentTimeMillis());
+                Files.copy(path, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                DeepseekCompanionClient.LOGGER.warn("[XiaoD] bad config backed up to {}", backup.getFileName());
+            } catch (Exception e) {
+                DeepseekCompanionClient.LOGGER.error("[XiaoD] cannot back up bad config: {}", e.toString());
             }
         }
         String envKey = System.getenv("DEEPSEEK_API_KEY");
@@ -188,6 +204,9 @@ public final class CompanionConfig {
             loaded.maxTokens = 200;
         } else if (loaded.maxTokens > 8000) {
             loaded.maxTokens = 8000;
+        }
+        if (loaded.planMaxTokens < 200 || loaded.planMaxTokens > 8000) {
+            loaded.planMaxTokens = 800;
         }
         if (loaded.timeoutSeconds < 5 || loaded.timeoutSeconds > 120) {
             loaded.timeoutSeconds = 25;

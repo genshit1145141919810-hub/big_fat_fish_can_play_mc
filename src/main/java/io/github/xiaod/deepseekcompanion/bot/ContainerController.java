@@ -270,6 +270,7 @@ public final class ContainerController {
         if (mc.player == null) {
             return false;
         }
+        lastFail = ""; // 给计划执行器当"这一步成没成"的信号：失败会写回原因
         smeltTokens.clear();
         if (itemArg != null && !itemArg.isBlank()) {
             String id = itemArg.strip();

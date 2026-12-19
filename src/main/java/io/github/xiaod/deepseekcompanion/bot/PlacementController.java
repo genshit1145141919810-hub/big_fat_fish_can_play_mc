@@ -32,16 +32,24 @@ public final class PlacementController {
     private static long pendingUntil;
     /** 最近一次放下的方块位置：用完要记得收回来。 */
     private static BlockPos lastPlaced;
+    /** 成功放下的次数：计划执行器用它判断"这一步到底放没放下去"。 */
+    private static long placedCount;
 
     /** 刚放下的那一块在哪（没有就是 null）。 */
     public static BlockPos lastPlaced() {
         return lastPlaced;
     }
 
+    public static long placedCount() {
+        return placedCount;
+    }
+
     /** 放置前先清出来的一块空地。 */
     private static BlockPos clearTarget;
     private static boolean clearStarted;
     private static long clearStartedAt;
+    /** 最近一次放置失败的原因（空串=没有失败）：上层用来判断"放了没有"。 */
+    public static String lastFail = "";
 
     private PlacementController() {
     }
@@ -49,6 +57,7 @@ public final class PlacementController {
     public static void tick(MinecraftClient mc) {
         if (clearTarget != null) {
             tickClear(mc);
+            return; // 清理没结束之前不要重复进 place（否则每 tick 重新清一次）
         }
         if (pendingItem == null) {
             return;
@@ -64,9 +73,9 @@ public final class PlacementController {
         }
     }
 
-    /** 同步动作：右键一下就完事，所以 isBusy 恒为 false。 */
+    /** 异步中间态：还在等换手/还在清理脚边方块；真正放完才会回到 false。 */
     public static boolean isBusy() {
-        return false;
+        return pendingItem != null || clearTarget != null;
     }
 
     /** 停手：把还没放下去的那一下和拆空地的动作都取消掉。 */
@@ -76,6 +85,7 @@ public final class PlacementController {
         clearTarget = null;
         clearStarted = false;
         clearStartedAt = 0L;
+        lastFail = "";
     }
 
     private static void tickClear(MinecraftClient mc) {
@@ -90,6 +100,8 @@ public final class PlacementController {
         if (System.currentTimeMillis() - clearStartedAt > 15_000L) {
             DeepseekCompanionClient.LOGGER.info("[XiaoD] place: {} 清不动，算了", clearTarget);
             clearTarget = null;
+            pendingItem = null;
+            lastFail = "脚边的方块清不掉";
             return;
         }
         Vec3d center = Vec3d.ofCenter(clearTarget);
@@ -144,6 +156,7 @@ public final class PlacementController {
         if (id.isBlank()) {
             return false;
         }
+        lastFail = "";
         int slot = hotbarSlot(p, id);
         if (slot < 0) {
             // 不在快捷栏就从背包里换过来（SlotActionType.SWAP 等于按数字键换位）
@@ -158,6 +171,7 @@ public final class PlacementController {
                     return true;
                 }
                 DeepseekCompanionClient.LOGGER.info("[XiaoD] place {}: not in hotbar and not in inventory", id);
+                lastFail = "身上没有 " + id + "（工作台/熔炉这些得先合出来）";
                 BotBrain.say("身上没有 " + id + "（工作台/熔炉这些得先合出来）");
                 return false;
             }
@@ -184,6 +198,9 @@ public final class PlacementController {
             clearTarget = blocked;
             clearStarted = false;
             clearStartedAt = System.currentTimeMillis();
+            // 清完之后要回来接着放：记下这次要放的物品，tick 里清完会重新调 place
+            pendingItem = id;
+            pendingUntil = System.currentTimeMillis() + 20_000L;
             DeepseekCompanionClient.LOGGER.info("[XiaoD] place: 先把 {} 清掉再放", blocked);
             return true;
         }
@@ -223,11 +240,17 @@ public final class PlacementController {
             BlockPos above = bestTop.up();
             Vec3d hit = Vec3d.ofCenter(bestTop).add(0.0, 0.5, 0.0);
             p.lookAt(net.minecraft.command.argument.EntityAnchorArgumentType.EntityAnchor.EYES, hit);
-            mc.interactionManager.interactBlock(p, Hand.MAIN_HAND,
+            var accepted = mc.interactionManager.interactBlock(p, Hand.MAIN_HAND,
                     new BlockHitResult(hit, Direction.UP, bestTop, false));
             p.swingHand(Hand.MAIN_HAND);
+            if (!accepted.isAccepted()) {
+                lastFail = "服务器不接受放置（" + id + "）";
+                DeepseekCompanionClient.LOGGER.info("[XiaoD] place {} rejected on {}", id, bestTop);
+                return false;
+            }
             DeepseekCompanionClient.LOGGER.info("[XiaoD] placed {} on {}", id, bestTop);
             lastPlaced = above;
+            placedCount++;
             return true;
         }
         // 2) 竖井里没有"平地"可放：贴着墙面放（任意朝向），这是前期最常用的兜底
@@ -270,14 +293,21 @@ public final class PlacementController {
         }
         if (bestWall != null) {
             p.lookAt(net.minecraft.command.argument.EntityAnchorArgumentType.EntityAnchor.EYES, bestHit);
-            mc.interactionManager.interactBlock(p, Hand.MAIN_HAND,
+            var accepted = mc.interactionManager.interactBlock(p, Hand.MAIN_HAND,
                     new BlockHitResult(bestHit, bestFace, bestWall.offset(bestFace.getOpposite()), false));
             p.swingHand(Hand.MAIN_HAND);
+            if (!accepted.isAccepted()) {
+                lastFail = "服务器不接受放置（" + id + "）";
+                DeepseekCompanionClient.LOGGER.info("[XiaoD] place {} rejected against {}", id, bestWall);
+                return false;
+            }
             DeepseekCompanionClient.LOGGER.info("[XiaoD] placed {} against {} ({})", id, bestWall.offset(bestFace.getOpposite()), bestFace);
             lastPlaced = bestWall;
+            placedCount++;
             return true;
         }
         DeepseekCompanionClient.LOGGER.info("[XiaoD] place scan {}: no spot near {}", id, origin);
+        lastFail = "脚边没有能放 " + id + " 的位置";
         BotBrain.say("脚边没有能放 " + id + " 的位置");
         return false;
     }

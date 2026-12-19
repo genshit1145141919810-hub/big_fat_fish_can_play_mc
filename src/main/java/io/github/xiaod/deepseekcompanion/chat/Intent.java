@@ -42,7 +42,9 @@ public record Intent(String say, BotAction action, String arg, String pluginActi
         try {
             obj = JsonParser.parseString(cleaned.substring(start, end + 1)).getAsJsonObject();
         } catch (Exception e) {
-            return sayOnly(cleaned);
+            // 看起来像 JSON（有花括号）但坏了/被截断：按格式错误处理，让上层纠错；
+            // 以前这里退回 sayOnly 把半截 JSON 当聊天内容原样说出来
+            throw new ActionValidator.FormatException("回复的 JSON 解析失败");
         }
         String say = text(obj, "say");
         String actRaw = text(obj, "act");
@@ -79,11 +81,15 @@ public record Intent(String say, BotAction action, String arg, String pluginActi
      * vocabulary as the model, so behaviour stays consistent.
      */
     public static Intent keyword(String text) {
-        String t = text == null ? "" : text.toLowerCase(Locale.ROOT);
-        if (containsAny(t, "跟我", "过来", "来这", "跟上", "follow me", "come here", "come")) {
+        String t = text == null ? "" : text.toLowerCase(Locale.ROOT).strip();
+        // 否定语义先拦：不然"不要挖铁"会被下面的"挖"命中，反而去挖铁
+        if (containsAny(t, "不要挖", "别挖", "不用挖", "不要砍", "别砍", "不要打", "别打", "别去挖", "不要过来")) {
+            return new Intent(pick(t, "好，不动手了。", "行，听你的。"), BotAction.STOP, "");
+        }
+        if (containsAny(t, "跟我", "过来", "来这", "跟上", "follow me", "come here") || containsWord(t, "come")) {
             return new Intent(pick(t, "来了来了。", "跟上了，你慢点。", "别跑那么快啊。"), BotAction.FOLLOW, "");
         }
-        if (containsAny(t, "别动", "等着", "停下", "待着", "stop", "stay", "wait")) {
+        if (containsAny(t, "别动", "等着", "停下", "待着", "stay", "wait") || containsWord(t, "stop")) {
             return new Intent(pick(t, "行，我在这儿等着。", "好，原地待命。"), BotAction.STOP, "");
         }
         if (containsAny(t, "砍树", "木头", "chop", "wood", "tree")) {
@@ -99,6 +105,12 @@ public record Intent(String say, BotAction action, String arg, String pluginActi
             return new Intent(pick(t, "来了，交给我。", "别怕，我顶上。"), BotAction.FIGHT, "");
         }
         return sayOnly("");
+    }
+
+    /** 英文按整词匹配：come 不该命中 welcome/become。 */
+    private static boolean containsWord(String text, String word) {
+        return java.util.regex.Pattern.compile("(?<![a-z])" + java.util.regex.Pattern.quote(word) + "(?![a-z])")
+                .matcher(text).find();
     }
 
     /** 只取字符串/数字/布尔；模型偶尔把字段写成对象或数组，不能被它带崩。 */

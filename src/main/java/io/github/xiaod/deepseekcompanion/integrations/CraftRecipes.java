@@ -79,13 +79,22 @@ public final class CraftRecipes {
         return id;
     }
 
+    private static long lastFailedAt;
+    private static boolean loading;
+
     private static synchronized void ensureLoaded() {
-        if (loaded) {
+        if (loaded || loading) {
             return;
         }
-        loaded = true;
+        // 失败不置 loaded：隔一会儿再试（资源缺失/解析异常可能只是启动早期状态）
+        if (lastFailedAt != 0L && System.currentTimeMillis() - lastFailedAt < 30_000L) {
+            return;
+        }
+        loading = true;
+        BY_RESULT.clear(); // 重试时别把上一次半路读到的配方重复加进来
         try (var stream = CraftRecipes.class.getResourceAsStream("/assets/big_fat_fish_can_play_mc/crafting.json")) {
             if (stream == null) {
+                lastFailedAt = System.currentTimeMillis();
                 DeepseekCompanionClient.LOGGER.warn("[XiaoD] crafting table resource missing");
                 return;
             }
@@ -98,9 +107,13 @@ public final class CraftRecipes {
                     // skip malformed entries
                 }
             }
+            loaded = true;
             DeepseekCompanionClient.LOGGER.info("[XiaoD] loaded {} crafting results", BY_RESULT.size());
         } catch (Throwable t) {
+            lastFailedAt = System.currentTimeMillis();
             DeepseekCompanionClient.LOGGER.warn("[XiaoD] cannot read crafting table", t);
+        } finally {
+            loading = false;
         }
     }
 

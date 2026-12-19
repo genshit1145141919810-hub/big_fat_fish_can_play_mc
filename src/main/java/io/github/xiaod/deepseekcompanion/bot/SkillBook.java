@@ -19,7 +19,8 @@ public final class SkillBook {
     /** 一个目标最多存几行；超了按最旧淘汰。 */
     private static final int MAX_SKILLS = 80;
 
-    public record Skill(String goal, List<Plan.Step> steps, int uses, long updatedAt) {
+    public record Skill(String goal, List<Plan.Step> steps, int uses, long updatedAt,
+                        String worldKey, String dimension) {
         public String describe() {
             StringBuilder sb = new StringBuilder(goal).append(" → ");
             for (int i = 0; i < steps.size(); i++) {
@@ -54,23 +55,50 @@ public final class SkillBook {
         return out;
     }
 
-    /** 找不到返回 null。 */
+    /** 找不到返回 null（不校验世界/维度——给旧调用方和冒烟用）。 */
     public static Skill find(Path file, String goal) {
+        return find(file, goal, null, null);
+    }
+
+    /**
+     * 在当前世界/维度里找可用技能：技能记录了它当初是在哪个世界/维度跑通的，
+     * 换了世界或维度（比如主世界→下界）就不直接复用，交给模型重新规划。
+     * 旧格式技能没记前提（空），视为不限。
+     */
+    public static Skill find(Path file, String goal, String worldKey, String dimension) {
         String key = key(goal);
         if (key.isEmpty()) {
             return null;
         }
         for (String line : readLines(file)) {
             Skill skill = parse(line);
-            if (skill != null && key(skill.goal()).equals(key)) {
+            if (skill != null && key(skill.goal()).equals(key) && fits(skill, worldKey, dimension)) {
                 return skill;
             }
         }
         return null;
     }
 
-    /** 存/更新一个技能（uses+1）。成功返回 true。 */
+    private static boolean fits(Skill skill, String worldKey, String dimension) {
+        if (skill.worldKey() != null && !skill.worldKey().isEmpty()
+                && (worldKey == null || !worldKey.equals(skill.worldKey()))) {
+            return false;
+        }
+        if (skill.dimension() != null && !skill.dimension().isEmpty()
+                && (dimension == null || !dimension.equals(skill.dimension()))) {
+            return false;
+        }
+        return true;
+    }
+
+    /** 存/更新一个技能（uses+1），不记录世界/维度前提（旧接口）。 */
     public static boolean remember(Path file, String goal, List<Plan.Step> steps) {
+        return remember(file, goal, steps, "", "");
+    }
+
+    /** 存/更新一个技能（uses+1）。成功返回 true。 */
+    public static boolean remember(Path file, String goal, List<Plan.Step> steps,
+                                   String worldKey, String dimension) {
         if (goal == null || goal.isBlank() || steps == null || steps.isEmpty()) {
             return false;
         }
@@ -81,17 +109,19 @@ public final class SkillBook {
             if (payload.isEmpty()) {
                 return false;
             }
+            String tail = "\t" + escape(worldKey == null ? "" : worldKey) + "\t" + escape(dimension == null ? "" : dimension);
             boolean replaced = false;
             for (int i = 0; i < lines.size(); i++) {
                 Skill skill = parse(lines.get(i));
                 if (skill != null && key(skill.goal()).equals(key(goal))) {
-                    lines.set(i, target + "\t" + payload + "\t" + (skill.uses() + 1) + "\t" + System.currentTimeMillis());
+                    lines.set(i, target + "\t" + payload + "\t" + (skill.uses() + 1) + "\t"
+                            + System.currentTimeMillis() + tail);
                     replaced = true;
                     break;
                 }
             }
             if (!replaced) {
-                lines.add(target + "\t" + payload + "\t1\t" + System.currentTimeMillis());
+                lines.add(target + "\t" + payload + "\t1\t" + System.currentTimeMillis() + tail);
             }
             while (lines.size() > MAX_SKILLS) {
                 lines.remove(0);
@@ -200,7 +230,9 @@ public final class SkillBook {
         } catch (NumberFormatException ignored) {
             // 用了默认值
         }
-        return new Skill(unescape(parts[0]), steps, uses, updated);
+        String worldKey = parts.length >= 5 ? parts[4].strip() : "";
+        String dim = parts.length >= 6 ? parts[5].strip() : "";
+        return new Skill(unescape(parts[0]), steps, uses, updated, worldKey, dim);
     }
 
     private static String escape(String text) {

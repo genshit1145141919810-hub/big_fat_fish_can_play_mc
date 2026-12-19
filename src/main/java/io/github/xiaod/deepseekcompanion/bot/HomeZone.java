@@ -72,6 +72,11 @@ public final class HomeZone {
         if (!dimensionOf(mc).equals(cfg.homeDimension)) {
             return false;
         }
+        // 家是记在全局配置里的：换了存档/服务器，同一个主世界坐标不应自动变成保护区
+        if (cfg.homeWorld != null && !cfg.homeWorld.isEmpty()
+                && !cfg.homeWorld.equals(Memory.currentWorldKey())) {
+            return false;
+        }
         if (Math.abs(pos.getX() - cfg.homeX) > cfg.protectApothem) {
             return false;
         }
@@ -99,6 +104,7 @@ public final class HomeZone {
                 && cfg.homeZ == pos.getZ() && dim.equals(cfg.homeDimension);
         cfg.homeSet = true;
         cfg.homeDimension = dim;
+        cfg.homeWorld = Memory.currentWorldKey();
         cfg.homeX = pos.getX();
         cfg.homeY = pos.getY();
         cfg.homeZ = pos.getZ();

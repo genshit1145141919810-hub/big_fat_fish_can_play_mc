@@ -28,6 +28,10 @@ public final class PlanRunner {
     private static boolean finished;
     /** 每次 stop/finish 自增：用来丢弃"喊停之前发出去、现在才回来"的模型回包。 */
     private static int epoch;
+    /** 这一步开始时背包里东西的总数：存取/合成之后没变就说明没成功。 */
+    private static int stepInvBaseline;
+    /** 这一步开始前"成功放置次数"：PLACE 之后次数没涨说明没放下。 */
+    private static long stepPlacedBaseline;
 
     public static int epoch() {
         return epoch;
@@ -74,6 +78,7 @@ public final class PlanRunner {
 
     public static void stop(String reason) {
         epoch++;
+        BotBrain.invalidateRequests(); // 在途的模型请求（普通回复/规划/重规划）一并作废
         if (plan == null) {
             return;
         }
@@ -130,6 +135,9 @@ public final class PlanRunner {
             if (anyBusy()) {
                 return;
             }
+            // 记下执行前的基线，做完以后按"后置条件"核对，不再只凭控制器空闲就判成功
+            stepInvBaseline = inventoryTotal(mc);
+            stepPlacedBaseline = PlacementController.placedCount();
             ActionExecutor.Result result = ActionExecutor.execute(mc, new Intent("", step.action(), step.arg()));
             stepExecuted = true;
             stepStartedAt = now;
@@ -151,6 +159,13 @@ public final class PlanRunner {
             return;
         }
         if (stepDone(mc, step, now)) {
+            // 控制器"闲下来"不等于成功：失败/取消也会闲下来。逐项核对后置条件，
+            // 不满足就按失败重规划，绝不把没做成的事写进技能库。
+            String problem = verifyStep(mc, step);
+            if (problem != null) {
+                fail(mc, "第 " + (index + 1) + " 步「" + step + "」" + problem);
+                return;
+            }
             advance();
             return;
         }
@@ -208,9 +223,10 @@ public final class PlanRunner {
         } else {
             DeepseekCompanionClient.LOGGER.info("[XiaoD] plan done: {}", goal);
             BotBrain.say("搞定：" + goal);
-            // 成功：把这套计划存成技能，下次同样的目标直接照做
+            // 成功：把这套计划存成技能（记上当前世界/维度前提），下次同样的目标直接照做
             if (done != null && doneGoal != null && !doneGoal.isBlank()) {
-                boolean saved = SkillBook.remember(Memory.skillsFile(), doneGoal, done.steps());
+                boolean saved = SkillBook.remember(Memory.skillsFile(), doneGoal, done.steps(),
+                        Memory.currentWorldKey(), Memory.currentDimension());
                 if (saved) {
                     DeepseekCompanionClient.LOGGER.info("[XiaoD] skill learned: {} -> {}", doneGoal, done.steps());
                 }
@@ -302,12 +318,75 @@ public final class PlanRunner {
                 return elapsed > 800L && !PortalController.isBusy();
             }
             case PLACE -> {
-                return elapsed > 600L;
+                // 等清理/换手/放置真正跑完（PlacementController.isBusy 覆盖这些中间态）
+                return elapsed > 600L && !PlacementController.isBusy();
             }
             default -> {
                 return elapsed > MIN_STEP_MS && !anyBusy();
             }
         }
+    }
+
+    /** 一步做完后的后置条件核对：返回 null = 真的成了，否则返回失败原因。 */
+    private static String verifyStep(MinecraftClient mc, Plan.Step step) {
+        switch (step.action()) {
+            case GOTO -> {
+                if (!arrived(mc, step.arg())) {
+                    return "没走到目标（" + step.arg() + "）";
+                }
+            }
+            case CRAFT, COOK -> {
+                // craft()/cook() 一开始会清空 lastFail，失败时 fail() 会写上原因；
+                // 结束时非空 = 这一步其实失败了
+                String fail = ContainerController.lastFail;
+                if (fail != null && !fail.isBlank()) {
+                    return "：" + fail;
+                }
+            }
+            case STORE, TAKE -> {
+                if (inventoryTotal(mc) == stepInvBaseline) {
+                    return "背包没变化（没存进去/没取出来）";
+                }
+            }
+            case PLACE -> {
+                String id = step.arg() == null ? "" : step.arg().strip().toLowerCase(java.util.Locale.ROOT);
+                if (id.startsWith("minecraft:")) {
+                    id = id.substring("minecraft:".length());
+                }
+                net.minecraft.util.math.BlockPos placed = PlacementController.lastPlaced();
+                if (placed == null || PlacementController.placedCount() <= stepPlacedBaseline) {
+                    return "没有放下 " + id + "（" + (PlacementController.lastFail.isBlank()
+                            ? "方块没放出去" : PlacementController.lastFail) + "）";
+                }
+                if (mc.world == null) {
+                    return "世界读不出来";
+                }
+                String blockId = net.minecraft.registry.Registries.BLOCK.getId(mc.world.getBlockState(placed).getBlock()).getPath();
+                if (!blockId.equals(id)) {
+                    return "放下的不是 " + id + "（是 " + blockId + "）";
+                }
+            }
+            default -> {
+            }
+        }
+        return null;
+    }
+
+    /** 背包里所有物品的数量总和（主背包 + 副手）：存取/合成前后用来判断有没有真的变化。 */
+    private static int inventoryTotal(MinecraftClient mc) {
+        if (mc.player == null) {
+            return 0;
+        }
+        int total = 0;
+        for (var stack : mc.player.getInventory().getMainStacks()) {
+            if (!stack.isEmpty()) {
+                total += stack.getCount();
+            }
+        }
+        if (!mc.player.getOffHandStack().isEmpty()) {
+            total += mc.player.getOffHandStack().getCount();
+        }
+        return total;
     }
 
     private static boolean arrived(MinecraftClient mc, String arg) {

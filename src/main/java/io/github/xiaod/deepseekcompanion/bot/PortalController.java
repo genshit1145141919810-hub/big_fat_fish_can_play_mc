@@ -89,8 +89,10 @@ public final class PortalController {
             return;
         }
         if (mc.player == null || mc.world == null) {
+            // 世界暂时为空（维度加载间隙/断线）：这不是"传送完成"，记成失败，别让计划当成功
             releaseKeys(mc);
             target = null;
+            failed = true;
             return;
         }
         // 传送成功 = 维度变了

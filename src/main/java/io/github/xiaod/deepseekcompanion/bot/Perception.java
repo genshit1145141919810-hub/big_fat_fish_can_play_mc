@@ -91,14 +91,9 @@ public final class Perception {
         Vec3d end = start.add(p.getRotationVec(1.0f).multiply(24.0));
         BlockHitResult hit = mc.world.raycast(new RaycastContext(start, end,
                 RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, p));
-        if (hit.getType() == HitResult.Type.BLOCK) {
-            BlockPos pos = hit.getBlockPos();
-            BlockState state = mc.world.getBlockState(pos);
-            String id = Registries.BLOCK.getId(state.getBlock()).getPath();
-            return "看着 " + id + "（" + pos.getX() + " " + pos.getY() + " " + pos.getZ()
-                    + "，面 " + hit.getSide().asString() + "）";
-        }
-        // 没打到方块就看实体
+        boolean blockHit = hit.getType() == HitResult.Type.BLOCK;
+        double blockDist = blockHit ? Math.sqrt(hit.getPos().squaredDistanceTo(start)) : Double.MAX_VALUE;
+        // 实体和方块都找最近命中：以前先返回远处方块、近处实体直接看不见
         Entity nearest = null;
         double best = 24.0 * 24.0;
         for (Entity entity : mc.world.getEntities()) {
@@ -113,13 +108,25 @@ public final class Perception {
                 nearest = entity;
             }
         }
-        if (nearest != null) {
+        if (nearest != null && (!blockHit || Math.sqrt(best) <= blockDist)) {
             String type = Registries.ENTITY_TYPE.getId(nearest.getType()).getPath();
             String health = nearest instanceof LivingEntity living
                     ? "，血 " + Math.round(living.getHealth()) + "/" + Math.round(living.getMaxHealth()) : "";
             return "看着 " + type + "（" + Math.round(Math.sqrt(best)) + " 格" + health + "）";
         }
+        if (blockHit) {
+            BlockPos pos = hit.getBlockPos();
+            BlockState state = mc.world.getBlockState(pos);
+            String id = Registries.BLOCK.getId(state.getBlock()).getPath();
+            return "看着 " + id + "（" + pos.getX() + " " + pos.getY() + " " + pos.getZ()
+                    + "，面 " + hit.getSide().asString() + "）";
+        }
         return "盯着空气（前方 24 格没有方块和生物）";
+    }
+
+    /** 退出世界/切换世界时清空感知事件，别把上一个世界的话带进新世界的快照。 */
+    public static void reset() {
+        EVENTS.clear();
     }
 
     /** 附近某种方块有多少、最近的在哪个坐标。支持逗号分隔的多个方块（同族一起扫）。 */
@@ -150,8 +157,10 @@ public final class Perception {
         String nearestId = null;
         double bestDist = Double.MAX_VALUE;
         int steps = 0;
+        boolean truncated = false;
         for (BlockPos pos : BlockPos.iterateOutwards(origin, 16, 12, 16)) {
             if (++steps > 20000) {
+                truncated = true;
                 break;
             }
             BlockState state = mc.world.getBlockState(pos);
@@ -171,11 +180,12 @@ public final class Perception {
             }
         }
         if (nearest == null) {
-            return "16 格内没有 " + label;
+            return "16 格内没有 " + label + (truncated ? "（扫描达到上限，只查了一部分）" : "");
         }
         return (nearestId == null ? label : nearestId) + "：" + count + " 处，最近 ("
                 + nearest.getX() + " " + nearest.getY() + " " + nearest.getZ() + ") 距离 "
-                + Math.round(Math.sqrt(bestDist)) + " 格";
+                + Math.round(Math.sqrt(bestDist)) + " 格"
+                + (truncated ? "（扫描达到上限，只统计了一部分）" : "");
     }
 
     /** 附近威胁清单：类型、距离、血量；苦力怕单独标引信。 */

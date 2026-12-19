@@ -56,18 +56,19 @@ public final class GameSnapshot {
 
         sb.append(" | 背包 ").append(inventorySummary(p));
         sb.append(" | 主手持物 ").append(p.getMainHandStack().isEmpty() ? "空手" : p.getMainHandStack().getName().getString());
-        // 手上有没有活：模型得知道自己（或上一句话）正在做什么，别在计划跑到一半时又塞动作
-        String plan = PlanRunner.status();
-        String acquire = AcquireTask.status();
-        if ((plan != null && !plan.isBlank()) || (acquire != null && !acquire.isBlank())) {
+        // 手上有没有活：以 busy 谓词为准（PlanRunner.status() 空闲时返回"没有在跑计划"，
+        // 不能拿它的非空当依据，否则每帧都拼出"正在做 没有在跑计划"）
+        String plan = PlanRunner.isPlanning() ? PlanRunner.status() : "";
+        String acquire = AcquireTask.isBusy() ? AcquireTask.status() : "";
+        if (!plan.isBlank() || !acquire.isBlank()) {
             sb.append(" | 正在做 ");
-            if (plan != null && !plan.isBlank()) {
+            if (!plan.isBlank()) {
                 sb.append(shorten(plan, 60));
             }
-            if (acquire != null && !acquire.isBlank()) {
-                if (plan != null && !plan.isBlank()) {
-                    sb.append("；");
-                }
+            if (!plan.isBlank() && !acquire.isBlank()) {
+                sb.append("；");
+            }
+            if (!acquire.isBlank()) {
                 sb.append(shorten(acquire, 60));
             }
         }
@@ -117,26 +118,32 @@ public final class GameSnapshot {
     }
 
     private static String inventorySummary(ClientPlayerEntity p) {
-        int stacks = 0;
-        StringBuilder sb = new StringBuilder();
+        // 按物品汇总（同类分两摞也算一种），副手也列出来，截断时明确写还有多少种没显示
+        java.util.Map<String, Integer> counts = new java.util.LinkedHashMap<>();
         for (ItemStack stack : p.getInventory().getMainStacks()) {
             if (!stack.isEmpty()) {
-                stacks++;
-                if (sb.length() < 90) {
-                    if (sb.length() > 0) {
-                        sb.append(',');
-                    }
-                    sb.append(stack.getName().getString()).append('x').append(stack.getCount());
-                }
+                counts.merge(stack.getName().getString(), stack.getCount(), Integer::sum);
             }
         }
-        if (!p.getOffHandStack().isEmpty()) {
-            stacks++;
-        }
-        if (stacks == 0) {
+        ItemStack off = p.getOffHandStack();
+        String offText = off.isEmpty() ? "" : "，副手 " + off.getName().getString() + "x" + off.getCount();
+        if (counts.isEmpty() && off.isEmpty()) {
             return "空";
         }
-        return stacks + " 种(" + sb + ")";
+        StringBuilder sb = new StringBuilder();
+        boolean truncated = false;
+        for (var entry : counts.entrySet()) {
+            String piece = (sb.length() > 0 ? "," : "") + entry.getKey() + "x" + entry.getValue();
+            if (sb.length() + piece.length() > 90) {
+                truncated = true;
+                break;
+            }
+            sb.append(piece);
+        }
+        if (truncated) {
+            sb.append("…等 ").append(counts.size()).append(" 种");
+        }
+        return counts.size() + " 种(" + sb + offText + ")";
     }
 
     /** Items the bot dropped nearby, useful for "go pick that up". */

@@ -1008,8 +1008,12 @@ public final class AcquireTask {
             return;
         }
         if (PLAN.isEmpty()) {
-            if (count(mc, goalItem) > 0) {
+            int have = count(mc, goalItem);
+            int need = stageNeed();
+            if (have >= need) {
                 finish(mc);
+            } else if (have > 0) {
+                nextCandidate(mc, "只拿到 " + have + "/" + need + " 个 " + goalItem);
             } else {
                 nextCandidate(mc, "路线跑完但没有产出");
             }
@@ -1017,6 +1021,7 @@ public final class AcquireTask {
         }
         Step step = PLAN.peek();
         boolean busy = ContainerController.isBusy() || MiningController.isBusy() || DigController.isBusy()
+                || PlacementController.isBusy()
                 || CombatController.isHunting() || TaskTracker.isBusy();
         if (stepStarted) {
             if (baritoneMine) {

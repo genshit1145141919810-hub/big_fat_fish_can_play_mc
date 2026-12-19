@@ -76,7 +76,14 @@ public final class GiveController {
             return;
         }
         double distance = Math.sqrt(owner.squaredDistanceTo(p));
-        if (distance > HANDOFF_DISTANCE && BaritoneBridge.available()) {
+        if (distance > HANDOFF_DISTANCE) {
+            if (!BaritoneBridge.available()) {
+                // 没寻路又离得远：走不过去就别把东西扔在原地，先留着
+                DeepseekCompanionClient.LOGGER.info("[XiaoD] give cancelled: owner {} blocks away, no pathing", Math.round(distance));
+                BotBrain.say("离你太远又走不过去，东西先留着");
+                cancel();
+                return;
+            }
             if (now - lastGoto > GOTO_INTERVAL_MS) {
                 BaritoneBridge.gotoPos(owner.getBlockX(), owner.getBlockY(), owner.getBlockZ());
                 lastGoto = now;

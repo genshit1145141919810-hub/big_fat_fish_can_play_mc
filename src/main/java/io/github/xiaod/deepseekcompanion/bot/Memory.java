@@ -228,6 +228,24 @@ public final class Memory {
         return storeRoot().resolve(MemoryStore.SHARED).resolve("skills.txt");
     }
 
+    /** 当前世界的 key / 维度（给技能库前提检查用；拿不到就返回空/unknown）。 */
+    public static String currentWorldKey() {
+        try {
+            return worldKey(net.minecraft.client.MinecraftClient.getInstance());
+        } catch (Throwable ignored) {
+            return "unknown";
+        }
+    }
+
+    public static String currentDimension() {
+        try {
+            var mc = net.minecraft.client.MinecraftClient.getInstance();
+            return mc.world == null ? "" : mc.world.getRegistryKey().getValue().toString();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
     /** 把一条失败教训写进玩法记忆（lessons 目录，一条一个文件）。 */
     public static void noteLesson(String key, String title, String body) {
         try {
