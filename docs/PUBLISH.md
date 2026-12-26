@@ -25,7 +25,7 @@
 - **Environment**：Client（必须只勾 Client）
 - **Loaders**：Fabric
 - **Game versions**：1.21.11
-- **License**：MIT
+- **License**：MIT + NO CLAUDE License（MITNC-1.0，source-available，非 OSI 开源；平台里选 Custom/Other）
 - **Description**：把 `docs/modrinth-description.md` 全文粘贴进去
 - **Tags 建议**：`utility`、`adventure`、`management`、`technology`、`mobs`（按平台可选项挑）
 - **Links**：Source = GitHub 仓库地址
@@ -48,7 +48,7 @@ powershell -File tools\publish.ps1 -Version 0.5.0-alpha.1 -SkipGitHub -SkipCurse
 - **Name**：`Big Fat Fish Can Play MC`
 - **Summary**：同上
 - **Game version**：1.21.11，**Loader**：Fabric，**Environment**：Client
-- **License**：MIT
+- **License**：MIT + NO CLAUDE License（MITNC-1.0，source-available，非 OSI 开源；平台里选 Custom/Other）
 - **Description**：同样粘贴商店文案
 - 分类建议：`Utility & QoL`、`Adventure and RPG`、`Server Utility`
 

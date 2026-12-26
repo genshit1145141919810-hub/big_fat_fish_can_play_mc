@@ -98,7 +98,7 @@ LLM 单步失败后的"改做法"只给一次机会，改出来的计划有时�
 
 ## 五、许可
 
-本模组代码 MIT。Baritone 是 LGPL-3.0，本仓库不重新分发它。Minecraft 归 Mojang；
+本模组代码采用 **MIT + NO CLAUDE License（MITNC-1.0）**：对 Anthropic 以外的任何人都和 MIT 一样自由（用、改、卖、再发布都行），但不得被 Anthropic 及其关联方使用、训练或评估。完整条款见仓库根目录的 `LICENSE`（来源：<https://github.com/the-shop/mitnc>）。这是 source-available 许可，不是 OSI 开源许可。Baritone 是 LGPL-3.0，本仓库不重新分发它。Minecraft 归 Mojang；
 jar 里打包的配方表是客户端用到的游戏数据，仅用于本地配方查询。
 
 ## 六、插件动作 API（0.2.0+）

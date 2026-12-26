@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0-alpha.4 — 许可证改为 MIT + NO CLAUDE（MITNC-1.0）
+
+- 仓库 `LICENSE` 换成网上现成的 **MIT + NO CLAUDE License (MITNC-1.0)**
+  （来源 <https://github.com/the-shop/mitnc>，取其冻结版 v1.0 原文，版权行改为 XiaoD）：
+  对除 Anthropic 及其关联方（Excluded Party）以外的所有人保持 MIT 式自由
+  （使用、修改、再发布、商用皆可），同时明确保留对 Anthropic / Claude 等
+  的全部权利（含文本与数据挖掘退出）。
+- `fabric.mod.json` 的 `license` 改为 `LicenseRef-MITNC-1.0`；README、商店文案、
+  `docs/PUBLISH.md` 同步更新。
+- 提醒：这是 source-available 许可（不是 OSI 开源），GitHub 会显示为 "Other"，
+  平台选许可证时选 Custom/Other。此前已发布的 0.5.0-alpha.2 及更早版本仍按 MIT
+  分发（MIT 不可追溯更改）。
+
 ## 0.6.0-alpha.3 — 代码审查修复（请求生命周期 / 完成判定 / 资源与记忆）
 
 > 基于 `docs/README-代码审查.md` 逐条核对后的修复；离线编译 + 冒烟通过，**未在 MC 内实测**。

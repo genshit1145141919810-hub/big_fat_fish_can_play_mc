@@ -104,7 +104,7 @@ If the original author or the artist wants the credit changed or the image remov
 
 Source and issue tracker: https://github.com/genshit1145141919810-hub/big_fat_fish_can_play_mc
 
-License: MIT.
+License: MIT + NO CLAUDE License (MITNC-1.0) — source-available; MIT-style rights for everyone except Anthropic.
 
 ---
 
